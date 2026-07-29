@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kicad-expresspcb"
+version = "0.1.0"
+description = "KiCad to ExpressPCB compatibility tooling"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+kicad-expresspcb = "kicad_expresspcb.cli:main"
+
+[project.gui-scripts]
+kicad-expresspcb-gui = "kicad_expresspcb.gui:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,305 @@
+{
+  "source_filename": "ecc83-pp_v2.kicad_pcb",
+  "source_sha256": "9be2caf4c257a93fc2b3904add1061a4d2e23cde502a7846513ae7db6b214c30",
+  "source_host": null,
+  "source_kicad_version": "20241229",
+  "source_generator": "pcbnew",
+  "source_generator_version": "9.0",
+  "source_page": "A4",
+  "target_application": "expresspcb-plus",
+  "target_format": "expresspcb-plus",
+  "counts": {
+    "layers": 20,
+    "nets": 14,
+    "net_classes": 0,
+    "footprints": 15,
+    "pads": 34,
+    "footprint_texts": 15,
+    "footprint_graphics": 390,
+    "tracks": 53,
+    "vias": 0,
+    "graphics": 4,
+    "zones": 1,
+    "unsupported": 0
+  },
+  "layer_mapping": {
+    "F.Cu": [
+      "directly_supported",
+      "top_copper"
+    ],
+    "B.Cu": [
+      "directly_supported",
+      "bottom_copper"
+    ],
+    "F.Adhes": [
+      "omitted_with_warning",
+      null
+    ],
+    "B.Adhes": [
+      "omitted_with_warning",
+      null
+    ],
+    "F.Paste": [
+      "omitted_with_warning",
+      null
+    ],
+    "B.Paste": [
+      "omitted_with_warning",
+      null
+    ],
+    "F.SilkS": [
+      "mapped",
+      "top_silkscreen"
+    ],
+    "B.SilkS": [
+      "mapped",
+      "bottom_silkscreen"
+    ],
+    "F.Mask": [
+      "approximated",
+      "top_mask"
+    ],
+    "B.Mask": [
+      "approximated",
+      "bottom_mask"
+    ],
+    "Dwgs.User": [
+      "omitted_with_warning",
+      null
+    ],
+    "Cmts.User": [
+      "omitted_with_warning",
+      null
+    ],
+    "Eco1.User": [
+      "omitted_with_warning",
+      null
+    ],
+    "Eco2.User": [
+      "omitted_with_warning",
+      null
+    ],
+    "Edge.Cuts": [
+      "mapped",
+      "board_outline"
+    ],
+    "Margin": [
+      "omitted_with_warning",
+      null
+    ],
+    "F.CrtYd": [
+      "omitted_with_warning",
+      null
+    ],
+    "B.CrtYd": [
+      "omitted_with_warning",
+      null
+    ],
+    "F.Fab": [
+      "omitted_with_warning",
+      null
+    ],
+    "B.Fab": [
+      "omitted_with_warning",
+      null
+    ]
+  },
+  "unsupported_objects": [],
+  "diagnostics": [
+    {
+      "code": "KXP717_TEXT_LAYER_APPROXIMATED",
+      "severity": "warning",
+      "message": "Mapped KiCad Fab-layer footprint text into silkscreen text for experimental ExpressPCB Plus output.",
+      "source": null,
+      "context": {
+        "text_id": "667d3d91-d4ce-4f68-a317-2b380cb74278",
+        "source_layer": "F.Fab",
+        "target_layer": "TopSilkscreen"
+      }
+    },
+    {
+      "code": "KXP717_TEXT_LAYER_APPROXIMATED",
+      "severity": "warning",
+      "message": "Mapped KiCad Fab-layer footprint text into silkscreen text for experimental ExpressPCB Plus output.",
+      "source": null,
+      "context": {
+        "text_id": "3cc5453c-ae39-4989-898b-02a860b87a0b",
+        "source_layer": "F.Fab",
+        "target_layer": "TopSilkscreen"
+      }
+    },
+    {
+      "code": "KXP717_TEXT_LAYER_APPROXIMATED",
+      "severity": "warning",
+      "message": "Mapped KiCad Fab-layer footprint text into silkscreen text for experimental ExpressPCB Plus output.",
+      "source": null,
+      "context": {
+        "text_id": "cbfc14dd-a7e6-4170-b258-71c01d72f890",
+        "source_layer": "F.Fab",
+        "target_layer": "TopSilkscreen"
+      }
+    },
+    {
+      "code": "KXP717_TEXT_LAYER_APPROXIMATED",
+      "severity": "warning",
+      "message": "Mapped KiCad Fab-layer footprint text into silkscreen text for experimental ExpressPCB Plus output.",
+      "source": null,
+      "context": {
+        "text_id": "9dd150a9-47c2-42f6-afe2-907d43b30908",
+        "source_layer": "F.Fab",
+        "target_layer": "TopSilkscreen"
+      }
+    },
+    {
+      "code": "KXP717_TEXT_LAYER_APPROXIMATED",
+      "severity": "warning",
+      "message": "Mapped KiCad Fab-layer footprint text into silkscreen text for experimental ExpressPCB Plus output.",
+      "source": null,
+      "context": {
+        "text_id": "88dfc8e8-5f1a-4e8d-b0b9-ec79b5a9fb2a",
+        "source_layer": "F.Fab",
+        "target_layer": "TopSilkscreen"
+      }
+    },
+    {
+      "code": "KXP717_TEXT_LAYER_APPROXIMATED",
+      "severity": "warning",
+      "message": "Mapped KiCad Fab-layer footprint text into silkscreen text for experimental ExpressPCB Plus output.",
+      "source": null,
+      "context": {
+        "text_id": "df94a4b3-79f6-4123-bd6a-154df7c8ef11",
+        "source_layer": "F.Fab",
+        "target_layer": "TopSilkscreen"
+      }
+    },
+    {
+      "code": "KXP717_TEXT_LAYER_APPROXIMATED",
+      "severity": "warning",
+      "message": "Mapped KiCad Fab-layer footprint text into silkscreen text for experimental ExpressPCB Plus output.",
+      "source": null,
+      "context": {
+        "text_id": "86b49023-93c7-43af-bcf4-5075a8739408",
+        "source_layer": "F.Fab",
+        "target_layer": "TopSilkscreen"
+      }
+    },
+    {
+      "code": "KXP717_TEXT_LAYER_APPROXIMATED",
+      "severity": "warning",
+      "message": "Mapped KiCad Fab-layer footprint text into silkscreen text for experimental ExpressPCB Plus output.",
+      "source": null,
+      "context": {
+        "text_id": "e883d4f3-6098-409d-b5d9-e637a401ff55",
+        "source_layer": "F.Fab",
+        "target_layer": "TopSilkscreen"
+      }
+    },
+    {
+      "code": "KXP717_TEXT_LAYER_APPROXIMATED",
+      "severity": "warning",
+      "message": "Mapped KiCad Fab-layer footprint text into silkscreen text for experimental ExpressPCB Plus output.",
+      "source": null,
+      "context": {
+        "text_id": "102b8a12-1baf-4c4b-a04f-bb9f8a7480f4",
+        "source_layer": "F.Fab",
+        "target_layer": "TopSilkscreen"
+      }
+    },
+    {
+      "code": "KXP717_TEXT_LAYER_APPROXIMATED",
+      "severity": "warning",
+      "message": "Mapped KiCad Fab-layer footprint text into silkscreen text for experimental ExpressPCB Plus output.",
+      "source": null,
+      "context": {
+        "text_id": "ff0bfdf8-4509-4032-9fd3-598db966dd35",
+        "source_layer": "F.Fab",
+        "target_layer": "TopSilkscreen"
+      }
+    },
+    {
+      "code": "KXP717_TEXT_LAYER_APPROXIMATED",
+      "severity": "warning",
+      "message": "Mapped KiCad Fab-layer footprint text into silkscreen text for experimental ExpressPCB Plus output.",
+      "source": null,
+      "context": {
+        "text_id": "22e2e332-7896-4164-a44c-59cef8c61a3a",
+        "source_layer": "F.Fab",
+        "target_layer": "TopSilkscreen"
+      }
+    },
+    {
+      "code": "KXP717_TEXT_LAYER_APPROXIMATED",
+      "severity": "warning",
+      "message": "Mapped KiCad Fab-layer footprint text into silkscreen text for experimental ExpressPCB Plus output.",
+      "source": null,
+      "context": {
+        "text_id": "841c6426-709b-4518-b013-c43d547b7607",
+        "source_layer": "F.Fab",
+        "target_layer": "TopSilkscreen"
+      }
+    },
+    {
+      "code": "KXP717_TEXT_LAYER_APPROXIMATED",
+      "severity": "warning",
+      "message": "Mapped KiCad Fab-layer footprint text into silkscreen text for experimental ExpressPCB Plus output.",
+      "source": null,
+      "context": {
+        "text_id": "39340171-2745-4f38-9ae2-0546b847e25b",
+        "source_layer": "F.Fab",
+        "target_layer": "TopSilkscreen"
+      }
+    },
+    {
+      "code": "KXP717_TEXT_LAYER_APPROXIMATED",
+      "severity": "warning",
+      "message": "Mapped KiCad Fab-layer footprint text into silkscreen text for experimental ExpressPCB Plus output.",
+      "source": null,
+      "context": {
+        "text_id": "724ac06d-f0d9-419d-875c-0fac4c5d5eb3",
+        "source_layer": "F.Fab",
+        "target_layer": "TopSilkscreen"
+      }
+    },
+    {
+      "code": "KXP717_TEXT_LAYER_APPROXIMATED",
+      "severity": "warning",
+      "message": "Mapped KiCad Fab-layer footprint text into silkscreen text for experimental ExpressPCB Plus output.",
+      "source": null,
+      "context": {
+        "text_id": "1e54329f-a0cd-410c-b8f6-689feaac2618",
+        "source_layer": "F.Fab",
+        "target_layer": "TopSilkscreen"
+      }
+    },
+    {
+      "code": "KXP701_EXPERIMENTAL_PLUS_NATIVE_OUTPUT",
+      "severity": "warning",
+      "message": "ExpressPCB Plus native output is experimental and only covers verified primitive families.",
+      "source": null,
+      "context": {}
+    },
+    {
+      "code": "KXP702_PLUS_NATIVE_ROUNDTRIP_OK",
+      "severity": "info",
+      "message": "Generated .rrb file re-parsed successfully through the local ExpressPCB Plus reader.",
+      "source": null,
+      "context": {
+        "row_count": 497
+      }
+    }
+  ],
+  "writer_manifest": {
+    "experimental": true,
+    "target": "expresspcb-plus",
+    "path": "C:\\Users\\jackm\\Documents\\Kicad_to_ExpressPCB\\output_smoke_plus_complex\\ecc83-pp_v2.rrb",
+    "native_family_counts": {
+      "Polygon": 1,
+      "Pad": 34,
+      "Trace": 53,
+      "Point": 106,
+      "Text": 15,
+      "Line": 288
+    },
+    "roundtrip_row_count": 497
+  }
+}

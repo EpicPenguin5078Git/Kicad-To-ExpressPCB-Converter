@@ -1,0 +1,127 @@
+{
+  "source_filename": "JLCPCB_kicad5_template.kicad_pcb",
+  "source_sha256": "e729d5cbf51a703023f944bbdfd30da6cd51a6a75e48cd78545abaa70f4140ba",
+  "source_host": "pcbnew",
+  "source_kicad_version": "20171130",
+  "source_generator": null,
+  "source_generator_version": null,
+  "source_page": "USLetter",
+  "target_application": "expresspcb-plus",
+  "target_format": "expresspcb-plus",
+  "counts": {
+    "layers": 15,
+    "nets": 1,
+    "net_classes": 1,
+    "footprints": 0,
+    "pads": 0,
+    "footprint_texts": 0,
+    "footprint_graphics": 0,
+    "tracks": 0,
+    "vias": 0,
+    "graphics": 0,
+    "zones": 0,
+    "unsupported": 0
+  },
+  "layer_mapping": {
+    "Front": [
+      "omitted_with_warning",
+      null
+    ],
+    "In1.Cu": [
+      "omitted_with_warning",
+      null
+    ],
+    "In2.Cu": [
+      "omitted_with_warning",
+      null
+    ],
+    "Back": [
+      "omitted_with_warning",
+      null
+    ],
+    "B.Paste": [
+      "omitted_with_warning",
+      null
+    ],
+    "F.Paste": [
+      "omitted_with_warning",
+      null
+    ],
+    "B.SilkS": [
+      "mapped",
+      "bottom_silkscreen"
+    ],
+    "F.SilkS": [
+      "mapped",
+      "top_silkscreen"
+    ],
+    "B.Mask": [
+      "approximated",
+      "bottom_mask"
+    ],
+    "F.Mask": [
+      "approximated",
+      "top_mask"
+    ],
+    "Edge.Cuts": [
+      "mapped",
+      "board_outline"
+    ],
+    "Margin": [
+      "omitted_with_warning",
+      null
+    ],
+    "B.CrtYd": [
+      "omitted_with_warning",
+      null
+    ],
+    "F.CrtYd": [
+      "omitted_with_warning",
+      null
+    ],
+    "F.Fab": [
+      "omitted_with_warning",
+      null
+    ]
+  },
+  "unsupported_objects": [],
+  "diagnostics": [
+    {
+      "code": "KXP001_UNSUPPORTED_KICAD_VERSION",
+      "severity": "warning",
+      "message": "Older KiCad format version detected: 20171130",
+      "source": null,
+      "context": {}
+    },
+    {
+      "code": "KXP402_OUTLINE_MISSING",
+      "severity": "warning",
+      "message": "No top-level Edge.Cuts outline primitives were detected.",
+      "source": null,
+      "context": {}
+    },
+    {
+      "code": "KXP710_OUTLINE_NOT_NATIVE",
+      "severity": "warning",
+      "message": "Experimental ExpressPCB Plus output did not emit a native board outline because no verified polygon could be derived.",
+      "source": null,
+      "context": {}
+    },
+    {
+      "code": "KXP701_EXPERIMENTAL_PLUS_NATIVE_OUTPUT",
+      "severity": "warning",
+      "message": "ExpressPCB Plus native output is experimental and only covers verified primitive families.",
+      "source": null,
+      "context": {}
+    },
+    {
+      "code": "KXP702_PLUS_NATIVE_ROUNDTRIP_OK",
+      "severity": "info",
+      "message": "Generated .rrb file re-parsed successfully through the local ExpressPCB Plus reader.",
+      "source": null,
+      "context": {
+        "row_count": 0
+      }
+    }
+  ]
+}

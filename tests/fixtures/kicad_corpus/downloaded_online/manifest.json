@@ -1,0 +1,38 @@
+﻿[
+    {
+        "name":  "Mitayi-Pico-D1.kicad_pcb",
+        "repo":  "CIRCUITSTATE/Mitayi-Pico-D1",
+        "branch":  "master",
+        "url":  "https://raw.githubusercontent.com/CIRCUITSTATE/Mitayi-Pico-D1/master/Mitayi-Pico-D1.kicad_pcb",
+        "path":  "C:\\Users\\jackm\\Documents\\Codex\\2026-07-23\\this\\project\\tests\\fixtures\\kicad_corpus\\downloaded_online\\Mitayi-Pico-D1.kicad_pcb",
+        "bytes":  1973494,
+        "sha256":  "64FEAB1E355F64FEA40B7AC760BB8E370F62E7EAEFD9B152C49CA7357B75772A"
+    },
+    {
+        "name":  "uSDX-x.kicad_pcb",
+        "repo":  "KD9PDP/uSDX-x",
+        "branch":  "main",
+        "url":  "https://raw.githubusercontent.com/KD9PDP/uSDX-x/main/uSDX-x.kicad_pcb",
+        "path":  "C:\\Users\\jackm\\Documents\\Codex\\2026-07-23\\this\\project\\tests\\fixtures\\kicad_corpus\\downloaded_online\\uSDX-x.kicad_pcb",
+        "bytes":  454214,
+        "sha256":  "BCD6639DAAEEA8C042616C6FAAB49C5F204754A7BBC134F5268820FB566B286B"
+    },
+    {
+        "name":  "anavi-macro-pad-12.kicad_pcb",
+        "repo":  "AnaviTechnology/anavi-macro-pad-12",
+        "branch":  "main",
+        "url":  "https://raw.githubusercontent.com/AnaviTechnology/anavi-macro-pad-12/main/anavi-macro-pad-12.kicad_pcb",
+        "path":  "C:\\Users\\jackm\\Documents\\Codex\\2026-07-23\\this\\project\\tests\\fixtures\\kicad_corpus\\downloaded_online\\anavi-macro-pad-12.kicad_pcb",
+        "bytes":  7771731,
+        "sha256":  "826199DBBA4C75446209B57763BCDADC3A165265902D667245561A482A55D13E"
+    },
+    {
+        "name":  "anavi-macro-pad-8.kicad_pcb",
+        "repo":  "AnaviTechnology/anavi-macro-pad-8",
+        "branch":  "master",
+        "url":  "https://raw.githubusercontent.com/AnaviTechnology/anavi-macro-pad-8/master/anavi-macro-pad-8.kicad_pcb",
+        "path":  "C:\\Users\\jackm\\Documents\\Codex\\2026-07-23\\this\\project\\tests\\fixtures\\kicad_corpus\\downloaded_online\\anavi-macro-pad-8.kicad_pcb",
+        "bytes":  419995,
+        "sha256":  "CC794B290D41D54D59916EA4404D0DC837418392846CB1AF27920765CEADCE7F"
+    }
+]

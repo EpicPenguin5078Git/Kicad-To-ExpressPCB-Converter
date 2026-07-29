@@ -1,0 +1,37 @@
+{
+  "generated_on": "2026-07-23",
+  "assumption": "KiCad and ExpressPCB samples are treated as separate corpora except for the jagcart Classic/Plus same-name pair.",
+  "samples": [
+    {
+      "path": "kicad/JLCPCB_kicad5_template.kicad_pcb",
+      "role": "small_real_kicad_regression"
+    },
+    {
+      "path": "kicad/ecc83-pp_v2.kicad_pcb",
+      "role": "complex_real_kicad_regression"
+    },
+    {
+      "path": "tests/fixtures/simple_board.kicad_pcb",
+      "role": "synthetic_smoke_fixture"
+    },
+    {
+      "path": "expresspcb_classic/9-MHz_IF_Filter_Board_Final.pcb",
+      "role": "classic_format_research"
+    },
+    {
+      "path": "expresspcb_classic/camera-remote-shutter.pcb",
+      "role": "classic_format_research"
+    },
+    {
+      "path": "expresspcb_classic/jagcart.pcb",
+      "role": "classic_format_research_and_cross_format_pair"
+    },
+    {
+      "path": "expresspcb_plus/jagcart.rrb",
+      "role": "plus_format_research_and_cross_format_pair"
+    },
+    {
+      "path": "expresspcb_plus/RFprotoboard_Rev2_17nov22.rrb",
+      "role": "plus_format_research"
+    }
+  ]

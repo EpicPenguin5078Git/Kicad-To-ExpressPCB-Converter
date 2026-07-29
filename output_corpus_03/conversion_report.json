@@ -1,0 +1,173 @@
+{
+  "source_filename": "03_microwave_complex_geometry.kicad_pcb",
+  "source_sha256": "7f17191488b51f8782efc0a3b9ce7b5748a4e771ff0babb34ec0369ffcf43be5",
+  "source_host": null,
+  "source_kicad_version": "20241229",
+  "source_generator": "pcbnew",
+  "source_generator_version": "9.0",
+  "source_page": "A3",
+  "target_application": "expresspcb-plus",
+  "target_format": "expresspcb-plus",
+  "counts": {
+    "layers": 20,
+    "nets": 1,
+    "net_classes": 0,
+    "footprints": 4,
+    "pads": 8,
+    "footprint_texts": 0,
+    "footprint_graphics": 4,
+    "tracks": 0,
+    "vias": 0,
+    "graphics": 7,
+    "zones": 0,
+    "unsupported": 0
+  },
+  "layer_mapping": {
+    "F.Cu": [
+      "directly_supported",
+      "top_copper"
+    ],
+    "B.Cu": [
+      "directly_supported",
+      "bottom_copper"
+    ],
+    "F.Adhes": [
+      "omitted_with_warning",
+      null
+    ],
+    "B.Adhes": [
+      "omitted_with_warning",
+      null
+    ],
+    "F.Paste": [
+      "omitted_with_warning",
+      null
+    ],
+    "B.Paste": [
+      "omitted_with_warning",
+      null
+    ],
+    "F.SilkS": [
+      "mapped",
+      "top_silkscreen"
+    ],
+    "B.SilkS": [
+      "mapped",
+      "bottom_silkscreen"
+    ],
+    "F.Mask": [
+      "approximated",
+      "top_mask"
+    ],
+    "B.Mask": [
+      "approximated",
+      "bottom_mask"
+    ],
+    "Dwgs.User": [
+      "omitted_with_warning",
+      null
+    ],
+    "Cmts.User": [
+      "omitted_with_warning",
+      null
+    ],
+    "Eco1.User": [
+      "omitted_with_warning",
+      null
+    ],
+    "Eco2.User": [
+      "omitted_with_warning",
+      null
+    ],
+    "Edge.Cuts": [
+      "mapped",
+      "board_outline"
+    ],
+    "Margin": [
+      "omitted_with_warning",
+      null
+    ],
+    "F.CrtYd": [
+      "omitted_with_warning",
+      null
+    ],
+    "B.CrtYd": [
+      "omitted_with_warning",
+      null
+    ],
+    "F.Fab": [
+      "omitted_with_warning",
+      null
+    ],
+    "B.Fab": [
+      "omitted_with_warning",
+      null
+    ]
+  },
+  "unsupported_objects": [],
+  "diagnostics": [
+    {
+      "code": "KXP713_GRAPHIC_NOT_NATIVE",
+      "severity": "warning",
+      "message": "Skipped a graphic primitive in experimental ExpressPCB Plus output because its kind or layer mapping is not yet verified.",
+      "source": null,
+      "context": {
+        "graphic_id": "20830a90-6d6b-4180-807c-a9deb822ca18",
+        "kind": "gr_line",
+        "layer": "Dwgs.User"
+      }
+    },
+    {
+      "code": "KXP713_GRAPHIC_NOT_NATIVE",
+      "severity": "warning",
+      "message": "Skipped a graphic primitive in experimental ExpressPCB Plus output because its kind or layer mapping is not yet verified.",
+      "source": null,
+      "context": {
+        "graphic_id": "26458da6-6ec2-4bc0-9781-5b50785903ec",
+        "kind": "gr_line",
+        "layer": "Dwgs.User"
+      }
+    },
+    {
+      "code": "KXP713_GRAPHIC_NOT_NATIVE",
+      "severity": "warning",
+      "message": "Skipped a graphic primitive in experimental ExpressPCB Plus output because its kind or layer mapping is not yet verified.",
+      "source": null,
+      "context": {
+        "graphic_id": "b329e07c-934a-4004-8319-ec117fe0e182",
+        "kind": "gr_line",
+        "layer": "Dwgs.User"
+      }
+    },
+    {
+      "code": "KXP701_EXPERIMENTAL_PLUS_NATIVE_OUTPUT",
+      "severity": "warning",
+      "message": "ExpressPCB Plus native output is experimental and only covers verified primitive families.",
+      "source": null,
+      "context": {}
+    },
+    {
+      "code": "KXP702_PLUS_NATIVE_ROUNDTRIP_OK",
+      "severity": "info",
+      "message": "Generated .rrb file re-parsed successfully through the local ExpressPCB Plus reader.",
+      "source": null,
+      "context": {
+        "row_count": 13
+      }
+    }
+  ],
+  "writer_manifest": {
+    "experimental": true,
+    "target": "expresspcb-plus",
+    "path": "C:\\Users\\jackm\\Documents\\Kicad_to_ExpressPCB\\output_corpus_03\\03_microwave_complex_geometry.rrb",
+    "native_family_counts": {
+      "Polygon": 5,
+      "Pad": 8,
+      "Trace": 0,
+      "Point": 0,
+      "Text": 0,
+      "Line": 0
+    },
+    "roundtrip_row_count": 13
+  }
+}
