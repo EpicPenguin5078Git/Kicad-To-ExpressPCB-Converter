@@ -55,6 +55,10 @@ class ZoneNativeDecision:
 @dataclass(slots=True)
 class FilledPolygonBuild:
     objects: list[RRBObject]
+    solid_rectangles: int
+    solid_polygons: int
+    keepout_rectangles: int
+    keepout_polygons: int
     direct_rectangles: int
     direct_polygons: int
     rasterized_rectangles: int
@@ -121,6 +125,12 @@ class ExpressPCBPlusWriter:
             "path": str(target_path),
             "native_family_counts": build.counts,
             "roundtrip_row_count": len(reparsed.objects),
+            "zone_fill_mode": "safe_preserve_kicad_filled_geometry",
+            "zone_fill_mode_description": (
+                "KiCad zone filled polygons are emitted as explicit copper geometry so imported thermal reliefs "
+                "and clearances match the KiCad-filled result instead of being re-solved as live ExpressPCB pours."
+            ),
+            "zone_analysis": summarize_zone_contacts(board),
         }
         return WriteResult(
             output_path=target_path,
@@ -261,6 +271,8 @@ def build_native_rows(board: Board, options: WriterOptions) -> NativeBuild:
             rows.append(row_from_object(native_row))
             counts[native_row.object_type] = counts.get(native_row.object_type, 0) + 1
         next_id += len(native_rows)
+
+    diagnostics.extend(zone_contact_diagnostics(board))
 
     return NativeBuild(rows=rows, diagnostics=diagnostics, counts=counts)
 
@@ -498,34 +510,8 @@ def pad_to_rrb(pad: Pad, footprint: Footprint, object_id: int) -> PadNativeDecis
 
 
 def text_to_rrb(text: BoardText, footprint: Footprint, object_id: int) -> TextNativeDecision:
-    if text.mirrored:
-        return TextNativeDecision(
-            object=None,
-            diagnostics=[
-                diagnostic(
-                    "KXP722_TEXT_OMITTED_MIRRORED",
-                    Severity.INFO,
-                    "Omitted mirrored KiCad text from experimental ExpressPCB Plus output because mirrored text encoding is not verified.",
-                    text_id=text.id,
-                    layer=text.layer,
-                )
-            ],
-        )
     layer = text_layer_to_plus(text.layer)
     if layer is None:
-        if is_documentation_text_layer(text.layer):
-            return TextNativeDecision(
-                object=None,
-                diagnostics=[
-                    diagnostic(
-                        "KXP720_TEXT_OMITTED_DOCUMENTATION_LAYER",
-                        Severity.INFO,
-                        "Omitted a KiCad text object from a non-fabrication layer in experimental ExpressPCB Plus output.",
-                        text_id=text.id,
-                        layer=text.layer,
-                    )
-                ],
-            )
         return TextNativeDecision(
             object=None,
             diagnostics=[
@@ -564,12 +550,23 @@ def text_to_rrb(text: BoardText, footprint: Footprint, object_id: int) -> TextNa
         data="",
     )
     diagnostics = []
-    if text.layer in {"F.Fab", "B.Fab"}:
+    if is_promoted_text_layer(text.layer, native_text.layer):
         diagnostics.append(
             diagnostic(
                 "KXP717_TEXT_LAYER_APPROXIMATED",
                 Severity.WARNING,
-                "Mapped KiCad Fab-layer footprint text into silkscreen text for experimental ExpressPCB Plus output.",
+                "Promoted KiCad text onto an ExpressPCB visible text layer to preserve board labeling in experimental Plus output.",
+                text_id=text.id,
+                source_layer=text.layer,
+                target_layer=native_text.layer,
+            )
+        )
+    if text.mirrored:
+        diagnostics.append(
+            diagnostic(
+                "KXP733_TEXT_MIRROR_APPROXIMATED",
+                Severity.INFO,
+                "Approximated mirrored KiCad text using a same-side ExpressPCB text object without a separately verified mirror flag.",
                 text_id=text.id,
                 source_layer=text.layer,
                 target_layer=native_text.layer,
@@ -613,21 +610,8 @@ def graphic_to_rrb_objects(graphic: GraphicPrimitive, object_id: int, footprint:
     if should_skip_redundant_footprint_circle(graphic, footprint):
         return GraphicNativeDecision(objects=[], diagnostics=[])
     if graphic.kind == "gr_text" and footprint is None:
-        if graphic_text_is_mirrored(graphic):
-            return GraphicNativeDecision(
-                objects=[],
-                diagnostics=[
-                    diagnostic(
-                        "KXP722_TEXT_OMITTED_MIRRORED",
-                        Severity.INFO,
-                        "Omitted mirrored KiCad text from experimental ExpressPCB Plus output because mirrored text encoding is not verified.",
-                        graphic_id=graphic.id,
-                        layer=graphic.layer,
-                    )
-                ],
-            )
-        native_text = board_graphic_text_to_rrb(graphic, object_id)
-        return GraphicNativeDecision(objects=[native_text] if native_text else [], diagnostics=[])
+        text_decision = board_graphic_text_to_rrb_decision(graphic, object_id)
+        return GraphicNativeDecision(objects=[text_decision.object] if text_decision.object else [], diagnostics=text_decision.diagnostics)
     points = transform_points(graphic.points, footprint) if footprint else list(graphic.points)
     if graphic.kind in {"gr_poly", "fp_poly"} and layer in {"TopSilkscreen", "BottomSilkscreen"} and graphic_poly_is_filled(graphic):
         native_rectangle = filled_poly_to_rectangle_rrb(graphic, object_id, layer, footprint)
@@ -840,8 +824,30 @@ def text_layer_to_plus(layer: str) -> str | None:
         "B.SilkS": "BottomSilkscreen",
         "F.Cu": "TopCopper",
         "B.Cu": "BottomCopper",
+        "Cmts.User": "TopSilkscreen",
+        "Dwgs.User": "TopSilkscreen",
+        "Eco1.User": "TopSilkscreen",
+        "Eco2.User": "TopSilkscreen",
+        "Margin": "TopSilkscreen",
     }
-    return mapping.get(layer)
+    direct = mapping.get(layer)
+    if direct is not None:
+        return direct
+    if layer.startswith("F."):
+        return "TopSilkscreen"
+    if layer.startswith("B."):
+        return "BottomSilkscreen"
+    return None
+
+
+def is_promoted_text_layer(source_layer: str, target_layer: str) -> bool:
+    direct_pairs = {
+        ("F.SilkS", "TopSilkscreen"),
+        ("B.SilkS", "BottomSilkscreen"),
+        ("F.Cu", "TopCopper"),
+        ("B.Cu", "BottomCopper"),
+    }
+    return (source_layer, target_layer) not in direct_pairs
 
 
 def resolve_text_content(value: str, footprint: Footprint) -> str:
@@ -929,17 +935,17 @@ def zone_to_rrb(zone: Zone, object_id: int) -> ZoneNativeDecision:
             keepout_count = sum(1 for contour in contour_build if contour.is_keepout)
             fill_count = len(contour_build) - keepout_count
             if fill_build.rasterized_rectangles == 0 and fill_build.direct_polygons == 0:
-                diagnostic_code = "KXP727_ZONE_NATIVE_RECT_FILL"
+                diagnostic_code = "KXP731_ZONE_NATIVE_SOLID_RECT_FILL"
                 diagnostic_severity = Severity.INFO
-                diagnostic_message = "Mapped KiCad copper zone contours directly to native ExpressPCB Plus copper rectangles."
+                diagnostic_message = "Mapped KiCad filled-zone geometry directly to solid ExpressPCB Plus copper rectangles."
             elif fill_build.rasterized_rectangles == 0:
-                diagnostic_code = "KXP728_ZONE_NATIVE_POLYGON_FILL"
+                diagnostic_code = "KXP732_ZONE_NATIVE_SOLID_POLYGON_FILL"
                 diagnostic_severity = Severity.INFO
-                diagnostic_message = "Mapped KiCad copper zone contours directly to native ExpressPCB Plus copper polygons."
+                diagnostic_message = "Mapped KiCad filled-zone geometry directly to solid ExpressPCB Plus copper polygons."
             else:
                 diagnostic_code = "KXP726_ZONE_APPROXIMATED_FILL"
                 diagnostic_severity = Severity.WARNING
-                diagnostic_message = "Approximated a KiCad copper zone using its filled-polygon geometry and native ExpressPCB Plus copper rectangles."
+                diagnostic_message = "Approximated KiCad filled-zone geometry using solid ExpressPCB Plus copper rectangles."
             return ZoneNativeDecision(
                 objects=fill_build.objects,
                 diagnostics=[
@@ -953,7 +959,11 @@ def zone_to_rrb(zone: Zone, object_id: int) -> ZoneNativeDecision:
                         filled_polygon_count=len(filled_polygons),
                         fill_contour_count=fill_count,
                         keepout_contour_count=keepout_count,
-                        rectangle_count=len(fill_build.objects),
+                        object_count=len(fill_build.objects),
+                        solid_rectangle_count=fill_build.solid_rectangles,
+                        solid_polygon_count=fill_build.solid_polygons,
+                        keepout_rectangle_count=fill_build.keepout_rectangles,
+                        keepout_polygon_count=fill_build.keepout_polygons,
                         direct_rectangle_count=fill_build.direct_rectangles,
                         direct_polygon_count=fill_build.direct_polygons,
                         rasterized_rectangle_count=fill_build.rasterized_rectangles,
@@ -1021,10 +1031,15 @@ def filled_polygons_to_rrb_rectangles(
     stripe_height_nm = zone_fill_stripe_height_nm(zone)
     objects: list[RRBObject] = []
     next_object_id = first_object_id
+    solid_rectangles = 0
+    solid_polygons = 0
+    keepout_rectangles = 0
+    keepout_polygons = 0
     direct_rectangles = 0
     direct_polygons = 0
     rasterized_rectangles = 0
     for contour in contours:
+        object_style = "FillKeepOut" if contour.is_keepout else ""
         direct_rectangle = points_to_axis_aligned_rectangle(contour.points)
         if direct_rectangle is not None:
             position, size = direct_rectangle
@@ -1034,22 +1049,30 @@ def filled_polygons_to_rrb_rectangles(
                     size,
                     next_object_id,
                     layer,
-                    style="FillKeepOut" if contour.is_keepout else "FillClearance",
+                    style=object_style,
                 )
             )
             next_object_id += 1
             direct_rectangles += 1
+            if contour.is_keepout:
+                keepout_rectangles += 1
+            else:
+                solid_rectangles += 1
             continue
         native_polygon = copper_fill_polygon_rrb_object(
             contour.points,
             next_object_id,
             layer,
-            style="FillKeepOut" if contour.is_keepout else "FillClearance",
+            style=object_style,
         )
         if native_polygon is not None:
             objects.append(native_polygon)
             next_object_id += 1
             direct_polygons += 1
+            if contour.is_keepout:
+                keepout_polygons += 1
+            else:
+                solid_polygons += 1
             continue
         if contour.is_keepout:
             native_polygon = copper_fill_polygon_rrb_object(contour.points, next_object_id, layer, style="FillKeepOut")
@@ -1057,6 +1080,7 @@ def filled_polygons_to_rrb_rectangles(
                 objects.append(native_polygon)
                 next_object_id += 1
                 direct_polygons += 1
+                keepout_polygons += 1
                 continue
         rasterized = polygon_fill_to_rectangles(contour.points, stripe_height_nm)
         for position, size in rasterized:
@@ -1066,13 +1090,21 @@ def filled_polygons_to_rrb_rectangles(
                     size,
                     next_object_id,
                     layer,
-                    style="FillKeepOut" if contour.is_keepout else "FillClearance",
+                    style=object_style,
                 )
             )
             next_object_id += 1
             rasterized_rectangles += 1
+            if contour.is_keepout:
+                keepout_rectangles += 1
+            else:
+                solid_rectangles += 1
     return FilledPolygonBuild(
         objects=objects,
+        solid_rectangles=solid_rectangles,
+        solid_polygons=solid_polygons,
+        keepout_rectangles=keepout_rectangles,
+        keepout_polygons=keepout_polygons,
         direct_rectangles=direct_rectangles,
         direct_polygons=direct_polygons,
         rasterized_rectangles=rasterized_rectangles,
@@ -1176,6 +1208,129 @@ def zone_fill_stripe_height_nm(zone: Zone) -> int:
             source_nm = mm_token_to_nm(min_thickness[1])
             return max(minimum_nm, min(target_nm, max(1, source_nm // 4)))
     return target_nm
+
+
+def summarize_zone_contacts(board: Board) -> list[dict[str, object]]:
+    summaries: list[dict[str, object]] = []
+    for zone in sorted(board.zones, key=lambda item: (item.layer, item.net_name or "", item.id)):
+        filled_polygons = extract_zone_filled_polygons(zone)
+        same_net_tracks = [
+            track
+            for track in board.tracks
+            if track.net_name == zone.net_name and track.layer == zone.layer
+        ]
+        pad_summaries: list[dict[str, object]] = []
+        for footprint in sorted(board.footprints, key=lambda item: (item.reference or item.id, item.id)):
+            for pad in sorted(footprint.pads, key=lambda item: item.id):
+                if pad.net_name != zone.net_name or not pad_supports_zone_layer(pad, zone.layer):
+                    continue
+                hit_count, sample_count = sample_pad_fill_contact(pad, footprint, filled_polygons)
+                contact_status = "none"
+                if hit_count == sample_count and sample_count > 0:
+                    contact_status = "solid"
+                elif hit_count > 0:
+                    # Partial hits are expected for thermal-spoke style fill connections.
+                    contact_status = "partial"
+                global_position = transform_local_point(pad.position, footprint)
+                pad_summaries.append(
+                    {
+                        "footprint": footprint.reference or footprint.id,
+                        "pad_number": pad.number,
+                        "pad_id": pad.id,
+                        "shape": pad.shape,
+                        "kind": pad.kind,
+                        "layers": list(pad.layers),
+                        "global_position_nm": {"x_nm": global_position.x_nm, "y_nm": global_position.y_nm},
+                        "sample_hit_count": hit_count,
+                        "sample_count": sample_count,
+                        "contact_status": contact_status,
+                    }
+                )
+        summaries.append(
+            {
+                "zone_id": zone.id,
+                "layer": zone.layer,
+                "net_name": zone.net_name,
+                "filled_polygon_count": len(filled_polygons),
+                "filled_polygon_vertex_counts_preview": [len(polygon) for polygon in filled_polygons[:5]],
+                "same_net_track_count": len(same_net_tracks),
+                "same_net_pad_count": len(pad_summaries),
+                "solid_contact_pad_count": sum(1 for item in pad_summaries if item["contact_status"] == "solid"),
+                "partial_contact_pad_count": sum(1 for item in pad_summaries if item["contact_status"] == "partial"),
+                "no_contact_pad_count": sum(1 for item in pad_summaries if item["contact_status"] == "none"),
+                "pad_contacts_preview": pad_summaries[:12],
+            }
+        )
+    return summaries
+
+
+def zone_contact_diagnostics(board: Board) -> list:
+    diagnostics = []
+    for zone_summary in summarize_zone_contacts(board):
+        if zone_summary["same_net_pad_count"] <= 0:
+            continue
+        if zone_summary["no_contact_pad_count"] > 0:
+            diagnostics.append(
+                diagnostic(
+                    "KXP729_ZONE_SOURCE_CONTACT_GAP",
+                    Severity.WARNING,
+                    "KiCad source fill geometry does not appear to touch every same-net pad on the zone layer.",
+                    zone_id=zone_summary["zone_id"],
+                    layer=zone_summary["layer"],
+                    net_name=zone_summary["net_name"],
+                    same_net_pad_count=zone_summary["same_net_pad_count"],
+                    no_contact_pad_count=zone_summary["no_contact_pad_count"],
+                    partial_contact_pad_count=zone_summary["partial_contact_pad_count"],
+                )
+            )
+            continue
+        diagnostics.append(
+            diagnostic(
+                "KXP730_ZONE_SOURCE_CONTACTS_OK",
+                Severity.INFO,
+                "KiCad source fill geometry appears to reach every same-net pad on the zone layer.",
+                zone_id=zone_summary["zone_id"],
+                layer=zone_summary["layer"],
+                net_name=zone_summary["net_name"],
+                same_net_pad_count=zone_summary["same_net_pad_count"],
+                partial_contact_pad_count=zone_summary["partial_contact_pad_count"],
+                solid_contact_pad_count=zone_summary["solid_contact_pad_count"],
+            )
+        )
+    return diagnostics
+
+
+def pad_supports_zone_layer(pad: Pad, zone_layer: str) -> bool:
+    if is_all_layer_through_hole_pad(pad):
+        return True
+    if zone_layer == "F.Cu":
+        return "F.Cu" in pad.layers
+    if zone_layer == "B.Cu":
+        return "B.Cu" in pad.layers
+    return False
+
+
+def sample_pad_fill_contact(pad: Pad, footprint: Footprint, filled_polygons: list[list[Point]]) -> tuple[int, int]:
+    if not filled_polygons:
+        return 0, 0
+    center = transform_local_point(pad.position, footprint)
+    outer_radius_nm = max(1.0, min(pad.size.width_nm, pad.size.height_nm) / 2.0)
+    inner_radius_nm = max(0.0, (pad.drill_nm or 0) / 2.0)
+    ring_thickness_nm = max(1.0, outer_radius_nm - inner_radius_nm)
+    sample_radius_nm = inner_radius_nm + (ring_thickness_nm / 2.0)
+    sample_angles_deg = range(0, 360, 45)
+    hits = 0
+    total = 0
+    for angle_deg in sample_angles_deg:
+        radians = math.radians(angle_deg)
+        sample_point = Point(
+            x_nm=int(round(center.x_nm + math.cos(radians) * sample_radius_nm)),
+            y_nm=int(round(center.y_nm + math.sin(radians) * sample_radius_nm)),
+        )
+        total += 1
+        if any(point_in_polygon(sample_point, polygon) for polygon in filled_polygons):
+            hits += 1
+    return hits, total
 
 
 def polygon_fill_to_rectangles(points: list[Point], stripe_height_nm: int) -> list[tuple[Point, Size]]:
@@ -1345,14 +1500,14 @@ def should_skip_redundant_footprint_circle(graphic: GraphicPrimitive, footprint:
     return silkscreen_line_count == 0 and silkscreen_circle_count == 1 and len(footprint.pads) >= 8
 
 
-def board_graphic_text_to_rrb(graphic: GraphicPrimitive, object_id: int) -> RRBObject | None:
+def board_graphic_text_to_rrb_decision(graphic: GraphicPrimitive, object_id: int) -> TextNativeDecision:
     layer = text_layer_to_plus(graphic.layer)
-    if layer is None or not graphic.text or graphic_text_is_mirrored(graphic):
-        return None
+    if layer is None or not graphic.text:
+        return TextNativeDecision(object=None, diagnostics=[])
     position, rotation_deg, size_nm, thickness_nm = parse_graphic_text_style(graphic)
     if position is None:
-        return None
-    return RRBObject(
+        return TextNativeDecision(object=None, diagnostics=[])
+    native_text = RRBObject(
         object_type="Text",
         style="",
         layer=layer,
@@ -1373,6 +1528,30 @@ def board_graphic_text_to_rrb(graphic: GraphicPrimitive, object_id: int) -> RRBO
         hole_diameter_nm=None,
         data="",
     )
+    diagnostics = []
+    if is_promoted_text_layer(graphic.layer, native_text.layer):
+        diagnostics.append(
+            diagnostic(
+                "KXP717_TEXT_LAYER_APPROXIMATED",
+                Severity.WARNING,
+                "Promoted KiCad text onto an ExpressPCB visible text layer to preserve board labeling in experimental Plus output.",
+                graphic_id=graphic.id,
+                source_layer=graphic.layer,
+                target_layer=native_text.layer,
+            )
+        )
+    if graphic_text_is_mirrored(graphic):
+        diagnostics.append(
+            diagnostic(
+                "KXP733_TEXT_MIRROR_APPROXIMATED",
+                Severity.INFO,
+                "Approximated mirrored KiCad text using a same-side ExpressPCB text object without a separately verified mirror flag.",
+                graphic_id=graphic.id,
+                source_layer=graphic.layer,
+                target_layer=native_text.layer,
+            )
+        )
+    return TextNativeDecision(object=native_text, diagnostics=diagnostics)
 
 
 def parse_graphic_text_style(graphic: GraphicPrimitive) -> tuple[Point | None, float, Size | None, int | None]:

@@ -59,6 +59,8 @@ def write_reports(
 
 
 def render_markdown(payload: dict[str, object]) -> str:
+    writer_manifest = payload["writer_manifest"]
+    zone_analysis = writer_manifest.get("zone_analysis", []) if isinstance(writer_manifest, dict) else []
     lines = [
         "# Conversion Report",
         "",
@@ -79,9 +81,30 @@ def render_markdown(payload: dict[str, object]) -> str:
     lines.extend(["", "## Diagnostics", ""])
     for item in payload["diagnostics"]:
         lines.append(f"* {item['code']} [{item['severity']}]: {item['message']}")
-    if payload["writer_manifest"]:
+    if zone_analysis:
+        lines.extend(["", "## Zone Analysis", ""])
+        for zone in zone_analysis:
+            lines.append(
+                "* "
+                f"{zone['layer']} zone `{zone['zone_id']}` on net `{zone['net_name']}`: "
+                f"{zone['filled_polygon_count']} filled polygon(s), "
+                f"{zone['same_net_track_count']} same-net track(s), "
+                f"{zone['same_net_pad_count']} same-net pad(s), "
+                f"{zone['partial_contact_pad_count']} partial-contact pad(s), "
+                f"{zone['no_contact_pad_count']} no-contact pad(s)"
+            )
+            for pad in zone.get("pad_contacts_preview", []):
+                lines.append(
+                    "* "
+                    f"pad `{pad['footprint']}.{pad['pad_number']}` "
+                    f"[{pad['contact_status']}] "
+                    f"{pad['sample_hit_count']}/{pad['sample_count']} fill-contact samples"
+                )
+    if writer_manifest:
         lines.extend(["", "## Writer Manifest", ""])
-        for key, value in payload["writer_manifest"].items():
+        for key, value in writer_manifest.items():
+            if key == "zone_analysis":
+                continue
             lines.append(f"* {key}: `{json.dumps(value, sort_keys=True) if isinstance(value, (dict, list)) else value}`")
     if payload["unsupported_objects"]:
         lines.extend(["", "## Unsupported Objects", ""])

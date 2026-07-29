@@ -184,7 +184,7 @@ def test_pad_to_rrb_omits_paste_only_pad_with_explicit_policy_diagnostic():
     assert {item.code for item in decision.diagnostics} == {"KXP718_PAD_OMITTED_NON_COPPER"}
 
 
-def test_text_to_rrb_omits_documentation_layer_text_without_native_error():
+def test_text_to_rrb_promotes_documentation_layer_text_to_top_silkscreen():
     footprint = make_footprint("U1")
     text = BoardText(
         id="doc-text",
@@ -200,11 +200,13 @@ def test_text_to_rrb_omits_documentation_layer_text_without_native_error():
 
     decision = text_to_rrb(text, footprint, 9)
 
-    assert decision.object is None
-    assert {item.code for item in decision.diagnostics} == {"KXP720_TEXT_OMITTED_DOCUMENTATION_LAYER"}
+    assert decision.object is not None
+    assert decision.object.layer == "TopSilkscreen"
+    assert decision.object.text == "NOTE"
+    assert {item.code for item in decision.diagnostics} == {"KXP717_TEXT_LAYER_APPROXIMATED"}
 
 
-def test_text_to_rrb_omits_fab_layer_text_without_promoting_it_to_silkscreen():
+def test_text_to_rrb_promotes_fab_layer_text_to_same_side_silkscreen():
     footprint = make_footprint("U1")
     text = BoardText(
         id="fab-text",
@@ -220,11 +222,13 @@ def test_text_to_rrb_omits_fab_layer_text_without_promoting_it_to_silkscreen():
 
     decision = text_to_rrb(text, footprint, 11)
 
-    assert decision.object is None
-    assert {item.code for item in decision.diagnostics} == {"KXP720_TEXT_OMITTED_DOCUMENTATION_LAYER"}
+    assert decision.object is not None
+    assert decision.object.layer == "TopSilkscreen"
+    assert decision.object.text == "U1"
+    assert {item.code for item in decision.diagnostics} == {"KXP717_TEXT_LAYER_APPROXIMATED"}
 
 
-def test_text_to_rrb_omits_mirrored_text_until_plus_encoding_is_verified():
+def test_text_to_rrb_preserves_mirrored_bottom_text_with_approximation_note():
     footprint = make_footprint("U1")
     text = BoardText(
         id="mirrored-text",
@@ -240,8 +244,11 @@ def test_text_to_rrb_omits_mirrored_text_until_plus_encoding_is_verified():
 
     decision = text_to_rrb(text, footprint, 12)
 
-    assert decision.object is None
-    assert {item.code for item in decision.diagnostics} == {"KXP722_TEXT_OMITTED_MIRRORED"}
+    assert decision.object is not None
+    assert decision.object.layer == "BottomSilkscreen"
+    assert decision.object.text == "BOTTOM"
+    assert decision.object.angle_deg == 180.0
+    assert {item.code for item in decision.diagnostics} == {"KXP733_TEXT_MIRROR_APPROXIMATED"}
 
 
 def test_graphic_to_rrb_objects_omits_non_fabrication_layers_by_policy():
@@ -257,7 +264,7 @@ def test_graphic_to_rrb_objects_omits_non_fabrication_layers_by_policy():
     assert {item.code for item in decision.diagnostics} == {"KXP721_GRAPHIC_OMITTED_NONFAB_LAYER"}
 
 
-def test_graphic_to_rrb_objects_omits_mirrored_board_text():
+def test_graphic_to_rrb_objects_preserves_mirrored_board_text_with_approximation_note():
     graphic = GraphicPrimitive(
         id="mirrored-board-text",
         kind="gr_text",
@@ -279,8 +286,11 @@ def test_graphic_to_rrb_objects_omits_mirrored_board_text():
 
     decision = graphic_to_rrb_objects(graphic, 13)
 
-    assert decision.objects == []
-    assert {item.code for item in decision.diagnostics} == {"KXP722_TEXT_OMITTED_MIRRORED"}
+    assert len(decision.objects) == 1
+    assert decision.objects[0].object_type == "Text"
+    assert decision.objects[0].layer == "BottomSilkscreen"
+    assert decision.objects[0].text == "BOTTOM"
+    assert {item.code for item in decision.diagnostics} == {"KXP733_TEXT_MIRROR_APPROXIMATED"}
 
 
 def test_graphic_to_rrb_objects_renders_silkscreen_polygons_as_outlines():
@@ -534,8 +544,8 @@ def test_zone_to_rrb_prefers_filled_polygon_geometry_over_authored_box():
 
     assert len(decision.objects) == 1
     assert decision.objects[0].object_type == "Polygon"
-    assert decision.objects[0].style == "FillClearance"
-    assert {item.code for item in decision.diagnostics} == {"KXP728_ZONE_NATIVE_POLYGON_FILL"}
+    assert decision.objects[0].style == ""
+    assert {item.code for item in decision.diagnostics} == {"KXP732_ZONE_NATIVE_SOLID_POLYGON_FILL"}
 
 
 def test_zone_to_rrb_maps_rectangular_filled_polygon_directly_to_native_rectangle():
@@ -574,10 +584,11 @@ def test_zone_to_rrb_maps_rectangular_filled_polygon_directly_to_native_rectangl
 
     assert len(decision.objects) == 1
     assert decision.objects[0].object_type == "Rectangle"
+    assert decision.objects[0].style == ""
     assert decision.objects[0].layer == "TopCopper"
     assert decision.objects[0].position == Point(x_nm=1_000_000, y_nm=2_000_000)
     assert decision.objects[0].size == Size(width_nm=4_000_000, height_nm=5_000_000)
-    assert {item.code for item in decision.diagnostics} == {"KXP727_ZONE_NATIVE_RECT_FILL"}
+    assert {item.code for item in decision.diagnostics} == {"KXP731_ZONE_NATIVE_SOLID_RECT_FILL"}
 
 
 def test_zone_to_rrb_maps_nonrectangular_filled_polygon_directly_to_native_polygon():
@@ -616,10 +627,10 @@ def test_zone_to_rrb_maps_nonrectangular_filled_polygon_directly_to_native_polyg
 
     assert len(decision.objects) == 1
     assert decision.objects[0].object_type == "Polygon"
-    assert decision.objects[0].style == "FillClearance"
+    assert decision.objects[0].style == ""
     assert decision.objects[0].layer == "TopCopper"
     assert len(decision.objects[0].vertices) == 4
-    assert {item.code for item in decision.diagnostics} == {"KXP728_ZONE_NATIVE_POLYGON_FILL"}
+    assert {item.code for item in decision.diagnostics} == {"KXP732_ZONE_NATIVE_SOLID_POLYGON_FILL"}
 
 
 def test_zone_to_rrb_maps_nested_filled_contours_to_fill_and_keepout_objects():
@@ -668,8 +679,8 @@ def test_zone_to_rrb_maps_nested_filled_contours_to_fill_and_keepout_objects():
 
     assert len(decision.objects) == 2
     assert [item.object_type for item in decision.objects] == ["Rectangle", "Rectangle"]
-    assert [item.style for item in decision.objects] == ["FillClearance", "FillKeepOut"]
-    assert {item.code for item in decision.diagnostics} == {"KXP727_ZONE_NATIVE_RECT_FILL"}
+    assert [item.style for item in decision.objects] == ["", "FillKeepOut"]
+    assert {item.code for item in decision.diagnostics} == {"KXP731_ZONE_NATIVE_SOLID_RECT_FILL"}
 
 
 def test_zone_fill_stripe_height_uses_finer_bounded_resolution():

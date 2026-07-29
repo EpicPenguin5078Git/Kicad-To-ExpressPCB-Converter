@@ -22,6 +22,9 @@ Confidence levels use `high`, `medium`, `low`, or `unknown`.
 * Controlled local fill probe `fill_test_01_top_pour.rrb` differs from `fill_test_00_empty.rrb` by exactly one additional `Rectangle` row on `TopCopper`: high.
 * Controlled local fill probe `fill_test_04_top_polygon_pour.rrb` differs from `fill_test_00_empty.rrb` by exactly one additional `Polygon` row with `Style=FillClearance` on `TopCopper`: high.
 * Controlled local fill probe `fill_test_05_top_polygon_pour_with_void.rrb` adds a `Polygon` row with `Style=FillKeepOut` on `TopCopper`: high.
+* Controlled local probe `fill_pad_probe_08_bottom_polygon_square_all_layers_top_square.rrb` re-parses cleanly through the local `.rrb` reader but fails to open in ExpressPCB Plus 3.2.1.0, while nearby probes `07`, `09`, and `10` open: medium.
+* The only semantic delta between probes `07` and `08` is `Pad.Style`: round through-hole (`""`) versus `SquareWithHole`: medium.
+* Fresh local native output for `ecc83-pp_v2` contains a bottom `Polygon` `FillClearance` zone and `SquareWithHole` pads, but does not contain overlapping `TopCopper` rectangles on those pads; the current writer does not appear to emit the exact failing probe-08 combination: medium.
 * The current local corpus contains no verified dedicated `Pour` row type: medium.
 * `RFprotoboard_Rev2_17nov22.rrb` contains `Rectangle` rows with `Style=FillClearance` on `BottomCopper`: medium.
 * Classic `.pcb` sample files do not match ZIP, gzip, SQLite, XML, or JSON signatures: high.
@@ -41,6 +44,7 @@ Initial empirical observations from the sample corpus:
 * A simple native polygon copper pour in ExpressPCB Plus can be represented as a `Polygon` on `TopCopper` with `Style=FillClearance`.
 * A polygonal exclusion inside that pour can be represented as a `Polygon` on `TopCopper` with `Style=FillKeepOut`.
 * The native sample corpus suggests that fill exclusions may be represented using ordinary geometry with clearance-oriented styles such as `FillClearance`, rather than a standalone semantic pour object.
+* ExpressPCB Plus appears to reject at least one syntactically valid object combination involving a bottom `Polygon` pour, an all-layer `SquareWithHole` pad, and an overlapping `TopCopper` square, so app-open validation remains necessary in addition to local round-trip parsing.
 * The three Classic samples vary substantially in size and content, but share a common header family.
 * The `jagcart` Classic/Plus pair differs throughout most of the file, which suggests either a significantly different container structure or a broad re-encoding rather than a small wrapper change.
 * A Plus `.rrb` reader is now justified; a native `.rrb` writer is still not justified until row-level object semantics are validated against controlled examples.

@@ -8,13 +8,22 @@ from kicad_expresspcb.workflow import convert_project_to_bundle, resolve_project
 
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "simple_board.kicad_pcb"
-PROJECT_ROOT = Path("C:/Users/jackm/Documents/Kicad_to_ExpressPCB")
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 REAL_SMALL = PROJECT_ROOT / "kicad" / "JLCPCB_kicad5_template.kicad_pcb"
 REAL_COMPLEX = PROJECT_ROOT / "kicad" / "ecc83-pp_v2.kicad_pcb"
 CORPUS_ROOT = PROJECT_ROOT / "tests" / "fixtures" / "kicad_corpus"
 CORPUS_DENSE = CORPUS_ROOT / "02_stickhub_smd_dense.kicad_pcb"
 CORPUS_MICROWAVE = CORPUS_ROOT / "03_microwave_complex_geometry.kicad_pcb"
 CORPUS_DOWNLOADED_ANAVI8 = CORPUS_ROOT / "downloaded_online" / "anavi-macro-pad-8.kicad_pcb"
+
+
+def _pad_center_inside_rect(pad, rect) -> bool:
+    if pad.position is None or rect.position is None or rect.size is None:
+        return False
+    return (
+        rect.position.x_nm <= pad.position.x_nm <= rect.position.x_nm + rect.size.width_nm
+        and rect.position.y_nm <= pad.position.y_nm <= rect.position.y_nm + rect.size.height_nm
+    )
 
 
 def test_parse_fixture_board():
@@ -117,6 +126,10 @@ def test_parse_real_complex_board_and_convert(tmp_path: Path):
     assert board.version == "20241229"
     assert len(board.footprints) >= 10
     assert sum(len(fp.graphics) for fp in board.footprints) > 0
+    property_texts = [text for fp in board.footprints for text in fp.texts if text.source.kind == "property"]
+    assert property_texts
+    assert any(text.text == "R1" and text.layer == "F.SilkS" for text in property_texts)
+    assert any(text.text == "ECC83" and text.layer == "F.Fab" for text in property_texts)
     output_dir = tmp_path / "complex"
     assert main(["convert", str(REAL_COMPLEX), "--output-dir", str(output_dir)]) == 0
     report = json.loads((output_dir / "conversion_report.json").read_text(encoding="utf-8"))
@@ -142,8 +155,31 @@ def test_native_plus_writer_generates_nonempty_rrb_for_complex_board(tmp_path: P
     report = json.loads((output_dir / "conversion_report.json").read_text(encoding="utf-8"))
     assert parsed.gzip_offset == 24
     assert len(parsed.objects) > 0
+    assert sum(1 for obj in parsed.objects if obj.object_type == "Text") >= 25
     assert report["writer_manifest"]["target"] == "expresspcb-plus"
     assert report["writer_manifest"]["roundtrip_row_count"] == len(parsed.objects)
+    assert report["writer_manifest"]["zone_analysis"]
+    assert report["writer_manifest"]["zone_analysis"][0]["layer"] == "B.Cu"
+    assert report["writer_manifest"]["zone_analysis"][0]["net_name"] == "GND"
+    assert report["writer_manifest"]["zone_analysis"][0]["same_net_pad_count"] >= 7
+    assert report["writer_manifest"]["zone_analysis"][0]["no_contact_pad_count"] == 0
+    assert "KXP730_ZONE_SOURCE_CONTACTS_OK" in diagnostics
+
+    bottom_fill_polygons = [
+        obj
+        for obj in parsed.objects
+        if obj.object_type == "Polygon" and obj.style == "" and obj.layer == "BottomCopper"
+    ]
+    square_with_hole_pads = [obj for obj in parsed.objects if obj.object_type == "Pad" and obj.style == "SquareWithHole"]
+    top_copper_rectangles = [obj for obj in parsed.objects if obj.object_type == "Rectangle" and obj.layer == "TopCopper"]
+
+    assert bottom_fill_polygons
+    assert square_with_hole_pads
+    assert not any(
+        _pad_center_inside_rect(pad, rect)
+        for pad in square_with_hole_pads
+        for rect in top_copper_rectangles
+    )
 
 
 def test_native_plus_writer_emits_explicit_empty_output_warning_for_empty_board(tmp_path: Path):

@@ -194,6 +194,13 @@ Conservative current behavior:
 * Custom copper pads are approximated by bounding size.
 * Documentation, Fab, drawing, comment, and mask-layer text/graphics are omitted.
 * Mirrored text is omitted because its ExpressPCB Plus encoding is not verified.
+* KiCad copper zones use the default safe fill mode: preserve KiCad's already-filled copper geometry as explicit ExpressPCB copper shapes instead of re-creating them as live ExpressPCB auto-pours.
+
+Why this is the default right now:
+
+* it preserves KiCad thermal relief geometry more faithfully on import
+* it avoids ExpressPCB re-solving the pour and breaking visually-correct same-net thermal connections
+* it is the safer mode for project-in / project-out conversion, even though the result is less editable as a native ExpressPCB live pour
 
 ## Verified `.rrb` Findings
 

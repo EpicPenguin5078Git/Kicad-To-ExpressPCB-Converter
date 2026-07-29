@@ -120,8 +120,11 @@ def parse_footprint(node: SExpr, board: Board) -> Footprint:
                 footprint.reference = value
             elif key == "Value":
                 footprint.value = value
+            property_text = parse_property_text(child, board.source_path)
+            if property_text is not None:
+                footprint.texts.append(property_text)
         elif label == "fp_text":
-            text = parse_fp_text(child)
+            text = parse_fp_text(child, board.source_path)
             footprint.texts.append(text)
             text_kind = atom(child, 1)
             if text_kind == "reference" and footprint.reference is None:
@@ -237,7 +240,42 @@ def parse_zone(node: SExpr, board: Board) -> Zone:
     )
 
 
-def parse_fp_text(node: SExpr) -> BoardText:
+def parse_fp_text(node: SExpr, source_path: Path | None = None) -> BoardText:
+    return build_text_object(
+        node=node,
+        kind="fp_text",
+        text_value=atom(node, 2),
+        default_id=f"fp-text-{atom(node, 1)}-{atom(node, 2)}",
+        source_path=source_path,
+    )
+
+
+def parse_property_text(node: SExpr, source_path: Path | None = None) -> BoardText | None:
+    value = atom(node, 2)
+    if not value:
+        return None
+    if find_scalar(node, "hide") == "yes":
+        return None
+    if find_child(node, "at") is None:
+        return None
+    if find_scalar(node, "layer") is None:
+        return None
+    return build_text_object(
+        node=node,
+        kind="property",
+        text_value=value,
+        default_id=f"property-text-{atom(node, 1)}-{value}",
+        source_path=source_path,
+    )
+
+
+def build_text_object(
+    node: SExpr,
+    kind: str,
+    text_value: str,
+    default_id: str,
+    source_path: Path | None = None,
+) -> BoardText:
     at = find_child(node, "at")
     effects = find_child(node, "effects")
     font = find_child(effects, "font") if effects else None
@@ -245,15 +283,15 @@ def parse_fp_text(node: SExpr) -> BoardText:
     thickness = find_child(font, "thickness") if font else None
     justify = find_child(effects, "justify") if effects else None
     return BoardText(
-        id=find_scalar(node, "uuid") or f"fp-text-{atom(node, 1)}-{atom(node, 2)}",
-        text=atom(node, 2),
+        id=find_scalar(node, "uuid") or default_id,
+        text=text_value,
         position=point_from_mm(float(atom(at, 1)), float(atom(at, 2))) if at else point_from_mm(0, 0),
         rotation_deg=float(atom(at, 3)) if at and len(at) > 3 else 0.0,
         layer=find_scalar(node, "layer") or "unknown",
         size_nm=size_from_mm(float(atom(size, 1)), float(atom(size, 2))) if size else None,
         thickness_nm=mm_to_nm(float(atom(thickness, 1))) if thickness else None,
         mirrored=justify is not None and any(isinstance(item, Atom) and atom_text(item) == "mirror" for item in justify[1:]),
-        source=source_context("fp_text", node, None),
+        source=source_context(kind, node, source_path),
     )
 
 

@@ -15,7 +15,7 @@ from kicad_expresspcb.expresspcb.plus_format import (
 from kicad_expresspcb.ir.geometry import Point, Size
 
 
-PROJECT_ROOT = Path("C:/Users/jackm/Documents/Kicad_to_ExpressPCB")
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_parse_rrb_text_minimal():
@@ -227,3 +227,88 @@ def test_fill_probe_polygon_samples_show_native_polygon_fill_and_keepout():
     assert top_pour_with_void.objects[2].object_type == "Polygon"
     assert top_pour_with_void.objects[2].style == "FillKeepOut"
     assert top_pour_with_void.objects[2].layer == "TopCopper"
+
+
+def test_fill_pad_probe_samples_cover_expected_pour_and_pad_variants():
+    probe_root = PROJECT_ROOT / "tests" / "fixtures" / "expresspcb_plus_fill_probe"
+    probe_names = [
+        "fill_pad_probe_01_bottom_polygon_round_all_layers.rrb",
+        "fill_pad_probe_02_bottom_polygon_square_all_layers.rrb",
+        "fill_pad_probe_03_bottom_polygon_round_bottom_only.rrb",
+        "fill_pad_probe_04_bottom_rectangle_round_all_layers.rrb",
+        "fill_pad_probe_05_bottom_rectangle_square_all_layers.rrb",
+        "fill_pad_probe_06_bottom_rectangle_round_bottom_only.rrb",
+    ]
+
+    probes = {name: read_rrb(probe_root / name) for name in probe_names}
+
+    assert probes["fill_pad_probe_01_bottom_polygon_round_all_layers.rrb"].model.type_counts == {"Polygon": 2, "Pad": 1, "Text": 2}
+    assert probes["fill_pad_probe_01_bottom_polygon_round_all_layers.rrb"].objects[1].style == "FillClearance"
+    assert probes["fill_pad_probe_01_bottom_polygon_round_all_layers.rrb"].objects[2].style == ""
+    assert probes["fill_pad_probe_01_bottom_polygon_round_all_layers.rrb"].objects[2].layer == ""
+
+    assert probes["fill_pad_probe_02_bottom_polygon_square_all_layers.rrb"].objects[2].style == "SquareWithHole"
+    assert probes["fill_pad_probe_02_bottom_polygon_square_all_layers.rrb"].objects[2].layer == ""
+
+    assert probes["fill_pad_probe_03_bottom_polygon_round_bottom_only.rrb"].objects[2].style == "Elliptical"
+    assert probes["fill_pad_probe_03_bottom_polygon_round_bottom_only.rrb"].objects[2].layer == "BottomCopper"
+
+    assert probes["fill_pad_probe_04_bottom_rectangle_round_all_layers.rrb"].model.type_counts == {"Polygon": 1, "Rectangle": 1, "Pad": 1, "Text": 2}
+    assert probes["fill_pad_probe_04_bottom_rectangle_round_all_layers.rrb"].objects[1].object_type == "Rectangle"
+    assert probes["fill_pad_probe_04_bottom_rectangle_round_all_layers.rrb"].objects[1].style == "FillClearance"
+
+    assert probes["fill_pad_probe_05_bottom_rectangle_square_all_layers.rrb"].objects[2].style == "SquareWithHole"
+    assert probes["fill_pad_probe_06_bottom_rectangle_round_bottom_only.rrb"].objects[2].style == "Elliptical"
+    assert probes["fill_pad_probe_06_bottom_rectangle_round_bottom_only.rrb"].objects[2].layer == "BottomCopper"
+
+
+def test_fill_pad_probe_overlay_samples_add_top_copper_square_without_changing_pad_encoding():
+    probe_root = PROJECT_ROOT / "tests" / "fixtures" / "expresspcb_plus_fill_probe"
+    probe_names = [
+        "fill_pad_probe_07_bottom_polygon_round_all_layers_top_square.rrb",
+        "fill_pad_probe_08_bottom_polygon_square_all_layers_top_square.rrb",
+        "fill_pad_probe_09_bottom_rectangle_round_all_layers_top_square.rrb",
+        "fill_pad_probe_10_bottom_rectangle_square_all_layers_top_square.rrb",
+    ]
+
+    probes = {name: read_rrb(probe_root / name) for name in probe_names}
+
+    assert probes["fill_pad_probe_07_bottom_polygon_round_all_layers_top_square.rrb"].model.type_counts == {"Polygon": 2, "Pad": 1, "Rectangle": 1, "Text": 2}
+    assert probes["fill_pad_probe_07_bottom_polygon_round_all_layers_top_square.rrb"].objects[3].layer == "TopCopper"
+    assert probes["fill_pad_probe_07_bottom_polygon_round_all_layers_top_square.rrb"].objects[3].object_type == "Rectangle"
+    assert probes["fill_pad_probe_07_bottom_polygon_round_all_layers_top_square.rrb"].objects[2].style == ""
+
+    assert probes["fill_pad_probe_08_bottom_polygon_square_all_layers_top_square.rrb"].objects[2].style == "SquareWithHole"
+    assert probes["fill_pad_probe_08_bottom_polygon_square_all_layers_top_square.rrb"].objects[3].layer == "TopCopper"
+
+    assert probes["fill_pad_probe_09_bottom_rectangle_round_all_layers_top_square.rrb"].model.type_counts == {"Polygon": 1, "Rectangle": 2, "Pad": 1, "Text": 2}
+    assert probes["fill_pad_probe_09_bottom_rectangle_round_all_layers_top_square.rrb"].objects[1].style == "FillClearance"
+    assert probes["fill_pad_probe_09_bottom_rectangle_round_all_layers_top_square.rrb"].objects[3].layer == "TopCopper"
+
+    assert probes["fill_pad_probe_10_bottom_rectangle_square_all_layers_top_square.rrb"].objects[2].style == "SquareWithHole"
+
+
+def test_fill_pad_probe_exact_ecc83_samples_preserve_real_fill_and_pad_styles():
+    probe_root = PROJECT_ROOT / "tests" / "fixtures" / "expresspcb_plus_fill_probe"
+    probe_names = [
+        "fill_pad_probe_11_ecc83_c1_gnd_round_actual_fill.rrb",
+        "fill_pad_probe_12_ecc83_p1_gnd_square_actual_fill.rrb",
+    ]
+
+    probes = {name: read_rrb(probe_root / name) for name in probe_names}
+
+    probe_11 = probes["fill_pad_probe_11_ecc83_c1_gnd_round_actual_fill.rrb"]
+    assert probe_11.model.type_counts == {"Polygon": 2, "Pad": 1, "Text": 2}
+    assert probe_11.objects[1].style == "FillClearance"
+    assert probe_11.objects[1].layer == "BottomCopper"
+    assert len(probe_11.objects[1].vertices) > 1000
+    assert probe_11.objects[2].style == ""
+    assert probe_11.objects[2].layer == ""
+
+    probe_12 = probes["fill_pad_probe_12_ecc83_p1_gnd_square_actual_fill.rrb"]
+    assert probe_12.model.type_counts == {"Polygon": 2, "Pad": 1, "Text": 2}
+    assert probe_12.objects[1].style == "FillClearance"
+    assert probe_12.objects[1].layer == "BottomCopper"
+    assert len(probe_12.objects[1].vertices) > 1000
+    assert probe_12.objects[2].style == "SquareWithHole"
+    assert probe_12.objects[2].layer == ""
