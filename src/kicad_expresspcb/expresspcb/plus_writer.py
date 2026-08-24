@@ -30,8 +30,9 @@ class NativeBuild:
 
 @dataclass(slots=True)
 class PadNativeDecision:
-    object: RRBObject | None
+    objects: list[RRBObject]
     diagnostics: list
+    native_pad_count: int = 0
 
 
 @dataclass(slots=True)
@@ -70,7 +71,13 @@ class FilledContour:
     is_keepout: bool
 
 
-STRICT_NATIVE_ERROR_CODES = {"KXP711_PAD_NOT_NATIVE", "KXP712_TEXT_NOT_NATIVE", "KXP713_GRAPHIC_NOT_NATIVE"}
+STRICT_NATIVE_ERROR_CODES = {
+    "KXP711_PAD_NOT_NATIVE",
+    "KXP712_TEXT_NOT_NATIVE",
+    "KXP713_GRAPHIC_NOT_NATIVE",
+    "KXP736_NPTH_OMITTED",
+    "KXP737_SLOT_DRILL_APPROXIMATED",
+}
 
 
 class ExpressPCBPlusWriter:
@@ -125,6 +132,7 @@ class ExpressPCBPlusWriter:
             "path": str(target_path),
             "native_family_counts": build.counts,
             "roundtrip_row_count": len(reparsed.objects),
+            "include_fabrication_text": options.include_fabrication_text,
             "zone_fill_mode": "safe_preserve_kicad_filled_geometry",
             "zone_fill_mode_description": (
                 "KiCad zone filled polygons are emitted as explicit copper geometry so imported thermal reliefs "
@@ -196,14 +204,14 @@ def build_native_rows(board: Board, options: WriterOptions) -> NativeBuild:
         for pad in sorted(footprint.pads, key=lambda item: item.id):
             pad_decision = pad_to_rrb(pad, footprint, next_id)
             diagnostics.extend(apply_strict_native_severity(pad_decision.diagnostics, options.strict))
-            native_pad = pad_decision.object
-            if native_pad is None:
+            native_pads = pad_decision.objects
+            if not native_pads:
                 continue
-            footprint_objects.append(native_pad)
-            next_id += 1
-            footprint_pad_count += 1
+            footprint_objects.extend(native_pads)
+            next_id += len(native_pads)
+            footprint_pad_count += pad_decision.native_pad_count
         for text in sorted(footprint.texts, key=lambda item: item.id):
-            text_decision = text_to_rrb(text, footprint, next_id)
+            text_decision = text_to_rrb(text, footprint, next_id, options)
             diagnostics.extend(apply_strict_native_severity(text_decision.diagnostics, options.strict))
             native_text = text_decision.object
             if native_text is None:
@@ -232,7 +240,7 @@ def build_native_rows(board: Board, options: WriterOptions) -> NativeBuild:
     for graphic in sorted(board.graphics, key=lambda item: item.id):
         if graphic.layer == "Edge.Cuts":
             continue
-        graphic_decision = graphic_to_rrb_objects(graphic, next_id)
+        graphic_decision = graphic_to_rrb_objects(graphic, next_id, options=options)
         diagnostics.extend(apply_strict_native_severity(graphic_decision.diagnostics, options.strict))
         native_graphics = graphic_decision.objects
         if not native_graphics:
@@ -353,7 +361,7 @@ def extract_outline_vertices(board: Board, diagnostics: list) -> list[RRBVertex]
 
 
 def normalize_graphic_points(graphic: GraphicPrimitive) -> list[Point]:
-    if graphic.kind == "gr_rect" and len(graphic.points) >= 2:
+    if graphic.kind in {"gr_rect", "fp_rect"} and len(graphic.points) >= 2:
         start, end = graphic.points[0], graphic.points[-1]
         return [
             start,
@@ -441,12 +449,27 @@ def via_to_rrb(via: Via, object_id: int) -> RRBObject:
 
 
 def pad_to_rrb(pad: Pad, footprint: Footprint, object_id: int) -> PadNativeDecision:
+    if pad.kind == "np_thru_hole":
+        return PadNativeDecision(
+            objects=[],
+            diagnostics=[
+                diagnostic(
+                    "KXP736_NPTH_OMITTED",
+                    Severity.WARNING,
+                    "Omitted a non-plated KiCad hole because the verified ExpressPCB Plus Pad encoding is copper-bearing and would incorrectly create a plated pad.",
+                    pad_id=pad.id,
+                    shape=pad.shape,
+                    drill_nm=pad.drill_nm,
+                    drill_slot_nm=pad.drill_slot_nm,
+                )
+            ],
+        )
     style = pad_shape_to_plus(pad)
     layer = pad_layer_to_plus(pad)
     if layer is None or style is None:
         if is_paste_only_pad(pad):
             return PadNativeDecision(
-                object=None,
+                objects=[],
                 diagnostics=[
                     diagnostic(
                         "KXP718_PAD_OMITTED_NON_COPPER",
@@ -459,7 +482,7 @@ def pad_to_rrb(pad: Pad, footprint: Footprint, object_id: int) -> PadNativeDecis
                 ],
             )
         return PadNativeDecision(
-            object=None,
+            objects=[],
             diagnostics=[
                 diagnostic(
                     "KXP711_PAD_NOT_NATIVE",
@@ -470,6 +493,61 @@ def pad_to_rrb(pad: Pad, footprint: Footprint, object_id: int) -> PadNativeDecis
                     layers=pad.layers,
                 )
             ],
+        )
+    custom_primitives = custom_pad_primitives_to_rrb(pad, footprint, object_id, layer)
+    if custom_primitives:
+        anchor_style = custom_pad_anchor_style(pad) or approximate_custom_pad_style(pad)
+        anchor = RRBObject(
+            object_type="Pad",
+            style=anchor_style,
+            layer=layer,
+            additional_layers="",
+            object_id=str(object_id),
+            group_id="",
+            start_id="",
+            end_id="",
+            position=transform_local_point(pad.position, footprint),
+            size=pad.size,
+            thickness_nm=None,
+            angle_deg=combine_rotation(footprint.rotation_deg, pad.rotation_deg),
+            sweep_angle_deg=None,
+            clearance_nm=None,
+            text="",
+            font_name="",
+            font_height_nm=None,
+            hole_diameter_nm=None,
+            data="",
+        )
+        return PadNativeDecision(
+            objects=[anchor, *custom_primitives],
+            diagnostics=[
+                diagnostic(
+                    "KXP738_CUSTOM_PAD_POLYGONS_PRESERVED",
+                    Severity.INFO,
+                    "Mapped a KiCad custom-pad anchor and supported primitives directly to ExpressPCB Plus copper objects.",
+                    pad_id=pad.id,
+                    primitive_object_count=len(custom_primitives),
+                    anchor_style=anchor_style,
+                    target_layer=layer,
+                )
+            ],
+            native_pad_count=1,
+        )
+    shaped_smd_pad = shaped_smd_pad_to_rrb(pad, footprint, object_id, layer)
+    if shaped_smd_pad is not None:
+        return PadNativeDecision(
+            objects=[shaped_smd_pad],
+            diagnostics=[
+                diagnostic(
+                    "KXP740_PAD_OUTLINE_PRESERVED",
+                    Severity.INFO,
+                    "Mapped a KiCad round-rectangle or chamfered SMD pad to an exact native copper polygon outline.",
+                    pad_id=pad.id,
+                    shape=pad.shape,
+                    target_layer=layer,
+                )
+            ],
+            native_pad_count=1,
         )
     position = transform_local_point(pad.position, footprint)
     native_pad = RRBObject(
@@ -494,6 +572,18 @@ def pad_to_rrb(pad: Pad, footprint: Footprint, object_id: int) -> PadNativeDecis
         data="",
     )
     diagnostics = []
+    if pad.drill_slot_nm is not None:
+        diagnostics.append(
+            diagnostic(
+                "KXP737_SLOT_DRILL_APPROXIMATED",
+                Severity.WARNING,
+                "Approximated a KiCad plated slot as a round ExpressPCB Plus drill. No verified native ExpressPCB Plus slot-hole encoding exists in the current corpus.",
+                pad_id=pad.id,
+                round_drill_nm=pad.drill_nm,
+                source_slot_width_nm=pad.drill_slot_nm.width_nm,
+                source_slot_height_nm=pad.drill_slot_nm.height_nm,
+            )
+        )
     if pad.shape == "custom":
         diagnostics.append(
             diagnostic(
@@ -506,12 +596,31 @@ def pad_to_rrb(pad: Pad, footprint: Footprint, object_id: int) -> PadNativeDecis
                 layers=pad.layers,
             )
         )
-    return PadNativeDecision(object=native_pad, diagnostics=diagnostics)
+    return PadNativeDecision(objects=[native_pad], diagnostics=diagnostics, native_pad_count=1)
 
 
-def text_to_rrb(text: BoardText, footprint: Footprint, object_id: int) -> TextNativeDecision:
-    layer = text_layer_to_plus(text.layer)
+def text_to_rrb(
+    text: BoardText,
+    footprint: Footprint,
+    object_id: int,
+    options: WriterOptions | None = None,
+) -> TextNativeDecision:
+    include_fabrication_text = options.include_fabrication_text if options is not None else False
+    layer = text_layer_to_plus(text.layer, include_fabrication_text=include_fabrication_text)
     if layer is None:
+        if text.layer in {"F.Fab", "B.Fab"}:
+            return TextNativeDecision(
+                object=None,
+                diagnostics=[
+                    diagnostic(
+                        "KXP735_TEXT_OMITTED_FAB",
+                        Severity.INFO,
+                        "Omitted KiCad fabrication-layer text by default; enable fabrication text to include it in the ExpressPCB output.",
+                        text_id=text.id,
+                        layer=text.layer,
+                    )
+                ],
+            )
         return TextNativeDecision(
             object=None,
             diagnostics=[
@@ -528,6 +637,10 @@ def text_to_rrb(text: BoardText, footprint: Footprint, object_id: int) -> TextNa
     if not rendered_text:
         return TextNativeDecision(object=None, diagnostics=[])
     position = transform_local_point(text.position, footprint)
+    angle_deg = approximate_text_angle_for_express(
+        text.rotation_deg,
+        mirrored=text.mirrored,
+    )
     native_text = RRBObject(
         object_type="Text",
         style="",
@@ -540,7 +653,7 @@ def text_to_rrb(text: BoardText, footprint: Footprint, object_id: int) -> TextNa
         position=position,
         size=text.size_nm,
         thickness_nm=text.thickness_nm,
-        angle_deg=combine_rotation(footprint.rotation_deg, text.rotation_deg),
+        angle_deg=angle_deg,
         sweep_angle_deg=None,
         clearance_nm=None,
         text=rendered_text,
@@ -575,7 +688,12 @@ def text_to_rrb(text: BoardText, footprint: Footprint, object_id: int) -> TextNa
     return TextNativeDecision(object=native_text, diagnostics=diagnostics)
 
 
-def graphic_to_rrb_objects(graphic: GraphicPrimitive, object_id: int, footprint: Footprint | None = None) -> GraphicNativeDecision:
+def graphic_to_rrb_objects(
+    graphic: GraphicPrimitive,
+    object_id: int,
+    footprint: Footprint | None = None,
+    options: WriterOptions | None = None,
+) -> GraphicNativeDecision:
     layer = graphic_layer_to_plus(graphic.layer)
     if layer is None:
         if is_non_fabrication_graphic_layer(graphic.layer):
@@ -610,20 +728,20 @@ def graphic_to_rrb_objects(graphic: GraphicPrimitive, object_id: int, footprint:
     if should_skip_redundant_footprint_circle(graphic, footprint):
         return GraphicNativeDecision(objects=[], diagnostics=[])
     if graphic.kind == "gr_text" and footprint is None:
-        text_decision = board_graphic_text_to_rrb_decision(graphic, object_id)
+        text_decision = board_graphic_text_to_rrb_decision(graphic, object_id, options)
         return GraphicNativeDecision(objects=[text_decision.object] if text_decision.object else [], diagnostics=text_decision.diagnostics)
     points = transform_points(graphic.points, footprint) if footprint else list(graphic.points)
     if graphic.kind in {"gr_poly", "fp_poly"} and layer in {"TopSilkscreen", "BottomSilkscreen"} and graphic_poly_is_filled(graphic):
-        native_rectangle = filled_poly_to_rectangle_rrb(graphic, object_id, layer, footprint)
-        if native_rectangle is not None:
-            return GraphicNativeDecision(objects=[native_rectangle], diagnostics=[])
+        native_fill = filled_poly_to_silkscreen_rrb(graphic, object_id, layer, footprint)
+        if native_fill is not None:
+            return GraphicNativeDecision(objects=[native_fill], diagnostics=[])
         return GraphicNativeDecision(
             objects=[],
             diagnostics=[
                 diagnostic(
                     "KXP723_GRAPHIC_OMITTED_FILLED_POLY",
                     Severity.INFO,
-                    "Omitted a filled KiCad silkscreen polygon from experimental ExpressPCB Plus output because only simple rectangular filled silk shapes are currently verified.",
+                    "Omitted a filled KiCad silkscreen polygon from experimental ExpressPCB Plus output because its geometry did not contain a valid polygon.",
                     graphic_id=graphic.id,
                     kind=graphic.kind,
                     layer=graphic.layer,
@@ -811,31 +929,26 @@ def pad_layer_to_plus(pad: Pad) -> str | None:
 
 
 def is_all_layer_through_hole_pad(pad: Pad) -> bool:
-    return pad.kind in {"thru_hole", "np_thru_hole"} and "*.Cu" in pad.layers and pad.drill_nm is not None
+    return pad.kind == "thru_hole" and "*.Cu" in pad.layers and pad.drill_nm is not None
 
 
 def is_paste_only_pad(pad: Pad) -> bool:
     return any(layer.endswith(".Paste") for layer in pad.layers) and not any(layer.endswith(".Cu") or layer == "*.Cu" for layer in pad.layers)
 
 
-def text_layer_to_plus(layer: str) -> str | None:
+def text_layer_to_plus(layer: str, *, include_fabrication_text: bool = False) -> str | None:
     mapping = {
         "F.SilkS": "TopSilkscreen",
         "B.SilkS": "BottomSilkscreen",
         "F.Cu": "TopCopper",
         "B.Cu": "BottomCopper",
-        "Cmts.User": "TopSilkscreen",
-        "Dwgs.User": "TopSilkscreen",
-        "Eco1.User": "TopSilkscreen",
-        "Eco2.User": "TopSilkscreen",
-        "Margin": "TopSilkscreen",
     }
     direct = mapping.get(layer)
     if direct is not None:
         return direct
-    if layer.startswith("F."):
+    if include_fabrication_text and layer == "F.Fab":
         return "TopSilkscreen"
-    if layer.startswith("B."):
+    if include_fabrication_text and layer == "B.Fab":
         return "BottomSilkscreen"
     return None
 
@@ -874,9 +987,252 @@ def transform_points(points: list[Point], footprint: Footprint) -> list[Point]:
     return [transform_local_point(point, footprint) for point in points]
 
 
+def transform_pad_primitive_point(point: Point, pad: Pad, footprint: Footprint) -> Point:
+    """Transform a custom-pad primitive from pad-local coordinates into board coordinates."""
+    radians = math.radians(pad.rotation_deg)
+    cos_theta = math.cos(radians)
+    sin_theta = math.sin(radians)
+    pad_local = Point(
+        x_nm=pad.position.x_nm + int(round(point.x_nm * cos_theta + point.y_nm * sin_theta)),
+        y_nm=pad.position.y_nm + int(round(-point.x_nm * sin_theta + point.y_nm * cos_theta)),
+    )
+    return transform_local_point(pad_local, footprint)
+
+
+def custom_pad_primitives_to_rrb(pad: Pad, footprint: Footprint, object_id: int, layer: str) -> list[RRBObject]:
+    """Map the verified, all-or-nothing subset of KiCad custom-pad primitives."""
+    if pad.shape != "custom":
+        return []
+    primitives = find_raw_child(pad.source.raw, "primitives")
+    if not primitives or len(primitives) <= 1:
+        return []
+    native_objects: list[RRBObject] = []
+    next_object_id = object_id + 1
+    for primitive in primitives[1:]:
+        objects = custom_pad_primitive_to_rrb_objects(primitive, pad, footprint, next_object_id, layer)
+        if not objects:
+            return []
+        native_objects.extend(objects)
+        next_object_id += len(objects)
+    return native_objects
+
+
+def shaped_smd_pad_to_rrb(pad: Pad, footprint: Footprint, object_id: int, layer: str) -> RRBObject | None:
+    """Preserve non-rectangular SMD pad outlines without leaking rectangular copper at corners."""
+    if pad.kind != "smd" or pad.shape != "roundrect":
+        return None
+    points = rounded_or_chamfered_pad_points(pad)
+    if not points:
+        return None
+    transformed = [transform_pad_primitive_point(point, pad, footprint) for point in points]
+    return copper_fill_polygon_rrb_object(transformed, object_id, layer, style="")
+
+
+def rounded_or_chamfered_pad_points(pad: Pad) -> list[Point] | None:
+    raw = pad.source.raw
+    roundrect_ratio = raw_decimal(raw, "roundrect_rratio")
+    chamfer_ratio = raw_decimal(raw, "chamfer_ratio")
+    chamfer = find_raw_child(raw, "chamfer")
+    chamfer_corners = {str(item) for item in chamfer[1:]} if chamfer else set()
+    if chamfer_ratio and chamfer_ratio > 0 and chamfer_corners:
+        # KiCad examples use a zero roundrect ratio for chamfered pads.  Avoid
+        # inventing behavior for the uncommon combination of both treatments.
+        if roundrect_ratio and roundrect_ratio > 0:
+            return None
+        return chamfered_rectangle_points(pad.size, chamfer_ratio, chamfer_corners)
+    if roundrect_ratio is None or roundrect_ratio <= 0:
+        return None
+    return rounded_rectangle_points(pad.size, roundrect_ratio)
+
+
+def raw_decimal(raw: list | None, name: str) -> float | None:
+    node = find_raw_child(raw, name) if raw else None
+    if not node or len(node) < 2:
+        return None
+    try:
+        return float(str(node[1]))
+    except (TypeError, ValueError):
+        return None
+
+
+def rounded_rectangle_points(size: Size, ratio: float, segments_per_corner: int = 4) -> list[Point] | None:
+    radius = int(round(min(size.width_nm, size.height_nm) * min(ratio, 0.5)))
+    if radius <= 0:
+        return None
+    half_width = size.width_nm / 2
+    half_height = size.height_nm / 2
+    centers = [
+        (half_width - radius, -half_height + radius, -90),
+        (half_width - radius, half_height - radius, 0),
+        (-half_width + radius, half_height - radius, 90),
+        (-half_width + radius, -half_height + radius, 180),
+    ]
+    points: list[Point] = []
+    for center_x, center_y, start_angle in centers:
+        for index in range(segments_per_corner + 1):
+            if points and index == 0:
+                continue
+            angle = math.radians(start_angle + (90 * index / segments_per_corner))
+            points.append(
+                Point(
+                    x_nm=int(round(center_x + radius * math.cos(angle))),
+                    y_nm=int(round(center_y + radius * math.sin(angle))),
+                )
+            )
+    return points
+
+
+def chamfered_rectangle_points(size: Size, ratio: float, corners: set[str]) -> list[Point] | None:
+    chamfer = int(round(min(size.width_nm, size.height_nm) * min(ratio, 0.5)))
+    if chamfer <= 0:
+        return None
+    half_width = size.width_nm // 2
+    half_height = size.height_nm // 2
+    points: list[Point] = []
+    if "top_left" in corners:
+        points.extend([Point(-half_width + chamfer, -half_height), Point(-half_width, -half_height + chamfer)])
+    else:
+        points.append(Point(-half_width, -half_height))
+    if "bottom_left" in corners:
+        points.extend([Point(-half_width, half_height - chamfer), Point(-half_width + chamfer, half_height)])
+    else:
+        points.append(Point(-half_width, half_height))
+    if "bottom_right" in corners:
+        points.extend([Point(half_width - chamfer, half_height), Point(half_width, half_height - chamfer)])
+    else:
+        points.append(Point(half_width, half_height))
+    if "top_right" in corners:
+        points.extend([Point(half_width, -half_height + chamfer), Point(half_width - chamfer, -half_height)])
+    else:
+        points.append(Point(half_width, -half_height))
+    return points
+
+
+def custom_pad_primitive_to_rrb_objects(
+    primitive: object,
+    pad: Pad,
+    footprint: Footprint,
+    object_id: int,
+    layer: str,
+) -> list[RRBObject]:
+    if not isinstance(primitive, list) or not primitive:
+        return []
+    kind = primitive[0]
+    if kind in {"gr_poly", "gr_circle", "gr_rect"}:
+        points = custom_pad_filled_primitive_points(primitive)
+        if not points:
+            return []
+        native = copper_fill_polygon_rrb_object(
+            [transform_pad_primitive_point(point, pad, footprint) for point in points],
+            object_id,
+            layer,
+            style="",
+        )
+        return [native] if native is not None else []
+
+    if kind == "gr_line":
+        start = raw_xy_point(find_raw_child(primitive, "start"), "start")
+        end = raw_xy_point(find_raw_child(primitive, "end"), "end")
+        width_nm = raw_width_nm(primitive)
+        if start is None or end is None or start == end or width_nm is None or width_nm <= 0:
+            return []
+        return [line_rrb_object(
+            transform_pad_primitive_point(start, pad, footprint),
+            transform_pad_primitive_point(end, pad, footprint),
+            object_id,
+            layer,
+            width_nm,
+        )]
+
+    if kind == "gr_arc":
+        start = raw_xy_point(find_raw_child(primitive, "start"), "start")
+        mid = raw_xy_point(find_raw_child(primitive, "mid"), "mid")
+        end = raw_xy_point(find_raw_child(primitive, "end"), "end")
+        width_nm = raw_width_nm(primitive)
+        if start is None or mid is None or end is None or width_nm is None or width_nm <= 0:
+            return []
+        points = approximate_arc_points(start, mid, end)
+        if not points:
+            return []
+        transformed = [transform_pad_primitive_point(point, pad, footprint) for point in points]
+        return polyline_to_line_objects(transformed, object_id, layer, width_nm)
+
+    return []
+
+
+def custom_pad_filled_primitive_points(primitive: list) -> list[Point] | None:
+    fill = find_raw_child(primitive, "fill")
+    if not fill or len(fill) < 2 or str(fill[1]) != "yes":
+        return None
+    if primitive[0] == "gr_poly":
+        points_node = find_raw_child(primitive, "pts")
+        if not points_node:
+            return None
+        points: list[Point] = []
+        for vertex in points_node[1:]:
+            if not isinstance(vertex, list) or len(vertex) < 3 or vertex[0] != "xy":
+                return None
+            points.append(Point(x_nm=mm_token_to_nm(vertex[1]), y_nm=mm_token_to_nm(vertex[2])))
+        return points if len({(point.x_nm, point.y_nm) for point in points}) >= 3 else None
+    if primitive[0] == "gr_circle":
+        center = raw_xy_point(find_raw_child(primitive, "center"), "center")
+        edge = raw_xy_point(find_raw_child(primitive, "end"), "end")
+        return approximate_circle_points(center, edge) if center is not None and edge is not None and center != edge else None
+    if primitive[0] == "gr_rect":
+        start = raw_xy_point(find_raw_child(primitive, "start"), "start")
+        end = raw_xy_point(find_raw_child(primitive, "end"), "end")
+        if start is None or end is None or start.x_nm == end.x_nm or start.y_nm == end.y_nm:
+            return None
+        return [
+            start,
+            Point(x_nm=end.x_nm, y_nm=start.y_nm),
+            end,
+            Point(x_nm=start.x_nm, y_nm=end.y_nm),
+        ]
+    return None
+
+
+def raw_xy_point(node: list | None, expected_name: str) -> Point | None:
+    if not node or len(node) < 3 or node[0] != expected_name:
+        return None
+    try:
+        return Point(x_nm=mm_token_to_nm(node[1]), y_nm=mm_token_to_nm(node[2]))
+    except (TypeError, ValueError):
+        return None
+
+
+def raw_width_nm(primitive: list) -> int | None:
+    width = find_raw_child(primitive, "width")
+    if not width or len(width) < 2:
+        return None
+    try:
+        return mm_token_to_nm(width[1])
+    except (TypeError, ValueError):
+        return None
+
+
+def custom_pad_anchor_style(pad: Pad) -> str | None:
+    options = find_raw_child(pad.source.raw, "options")
+    anchor = find_raw_child(options, "anchor") if options else None
+    if not anchor or len(anchor) < 2:
+        return None
+    mapping = {
+        "rect": "Rectangular",
+        "circle": "Elliptical",
+    }
+    return mapping.get(str(anchor[1]))
+
+
 def combine_rotation(footprint_rotation_deg: float, local_rotation_deg: float) -> float | None:
     angle = footprint_rotation_deg + local_rotation_deg
     normalized = angle % 360
+    return None if normalized == 0 else normalized
+
+
+def approximate_text_angle_for_express(angle_deg: float | None, *, mirrored: bool) -> float | None:
+    normalized = 0.0 if angle_deg is None else angle_deg % 360
+    if mirrored:
+        normalized = (normalized + 180.0) % 360
     return None if normalized == 0 else normalized
 
 
@@ -1480,6 +1836,47 @@ def filled_poly_to_rectangle_rrb(
     )
 
 
+def filled_poly_to_silkscreen_rrb(
+    graphic: GraphicPrimitive,
+    object_id: int,
+    layer: str,
+    footprint: Footprint | None,
+) -> RRBObject | None:
+    """Map filled KiCad artwork to the verified solid Plus shape primitives."""
+    rectangle = filled_poly_to_rectangle_rrb(graphic, object_id, layer, footprint)
+    if rectangle is not None:
+        return rectangle
+    points = transform_points(graphic.points, footprint) if footprint else list(graphic.points)
+    points = close_points(points)
+    if len(points) < 4:
+        return None
+    vertices = points[:-1]
+    if len({(point.x_nm, point.y_nm) for point in vertices}) < 3:
+        return None
+    return RRBObject(
+        object_type="Polygon",
+        style="",
+        layer=layer,
+        additional_layers="",
+        object_id=str(object_id),
+        group_id="",
+        start_id="",
+        end_id="",
+        position=vertices[0],
+        size=None,
+        thickness_nm=None,
+        angle_deg=None,
+        sweep_angle_deg=None,
+        clearance_nm=None,
+        text="",
+        font_name="",
+        font_height_nm=None,
+        hole_diameter_nm=None,
+        data="",
+        vertices=[RRBVertex(point=point) for point in vertices],
+    )
+
+
 def should_skip_redundant_footprint_circle(graphic: GraphicPrimitive, footprint: Footprint | None) -> bool:
     if footprint is None:
         return False
@@ -1500,13 +1897,32 @@ def should_skip_redundant_footprint_circle(graphic: GraphicPrimitive, footprint:
     return silkscreen_line_count == 0 and silkscreen_circle_count == 1 and len(footprint.pads) >= 8
 
 
-def board_graphic_text_to_rrb_decision(graphic: GraphicPrimitive, object_id: int) -> TextNativeDecision:
-    layer = text_layer_to_plus(graphic.layer)
+def board_graphic_text_to_rrb_decision(
+    graphic: GraphicPrimitive,
+    object_id: int,
+    options: WriterOptions | None = None,
+) -> TextNativeDecision:
+    include_fabrication_text = options.include_fabrication_text if options is not None else False
+    layer = text_layer_to_plus(graphic.layer, include_fabrication_text=include_fabrication_text)
+    if layer is None and graphic.layer in {"F.Fab", "B.Fab"}:
+        return TextNativeDecision(
+            object=None,
+            diagnostics=[
+                diagnostic(
+                    "KXP735_TEXT_OMITTED_FAB",
+                    Severity.INFO,
+                    "Omitted KiCad fabrication-layer text by default; enable fabrication text to include it in the ExpressPCB output.",
+                    graphic_id=graphic.id,
+                    layer=graphic.layer,
+                )
+            ],
+        )
     if layer is None or not graphic.text:
         return TextNativeDecision(object=None, diagnostics=[])
     position, rotation_deg, size_nm, thickness_nm = parse_graphic_text_style(graphic)
     if position is None:
         return TextNativeDecision(object=None, diagnostics=[])
+    mirrored = graphic_text_is_mirrored(graphic)
     native_text = RRBObject(
         object_type="Text",
         style="",
@@ -1519,7 +1935,7 @@ def board_graphic_text_to_rrb_decision(graphic: GraphicPrimitive, object_id: int
         position=position,
         size=size_nm,
         thickness_nm=thickness_nm,
-        angle_deg=rotation_deg if rotation_deg != 0 else None,
+        angle_deg=approximate_text_angle_for_express(rotation_deg, mirrored=mirrored),
         sweep_angle_deg=None,
         clearance_nm=None,
         text=graphic.text,
@@ -1540,7 +1956,7 @@ def board_graphic_text_to_rrb_decision(graphic: GraphicPrimitive, object_id: int
                 target_layer=native_text.layer,
             )
         )
-    if graphic_text_is_mirrored(graphic):
+    if mirrored:
         diagnostics.append(
             diagnostic(
                 "KXP733_TEXT_MIRROR_APPROXIMATED",

@@ -129,8 +129,47 @@ The GUI supports:
 * live log output
 * diagnostics summary
 * opening the generated output bundle folder
+* optional inclusion of KiCad Fab-layer labels
 
 On Windows, you can also drag a KiCad project folder or `.kicad_pcb` onto `launch_kicad_expresspcb_gui.pyw` to pre-load it into the app window.
+
+## Portable Desktop Application
+
+### Windows
+
+The Windows release target is a portable ZIP. Extract it and run
+`KiCad-to-ExpressPCB.exe`; Python and KiCad are not required for conversion.
+ExpressPCB Plus is not included. If it is installed normally, the GUI enables
+an **Open in ExpressPCB Plus** button after conversion; otherwise open the
+generated `.rrb` file manually.
+
+To build the portable ZIP from a source checkout, run:
+
+```powershell
+./tools/build_portable.ps1
+```
+
+The script installs a pinned PyInstaller version only for the build, creates the portable
+folder under `dist/`, and writes `dist/KiCad-to-ExpressPCB-portable.zip`.
+`requirements.txt` intentionally has no packages because runtime code uses
+only the Python standard library.
+
+### Debian/Linux
+
+The portable Linux build targets Debian 12 (Bookworm) x86_64 and should also
+work on compatible newer Debian-based systems. It does not require KiCad or
+Python on the destination system. Build it on Debian 12 or from the provided
+CI workflow. The script creates an isolated build virtual environment; install
+`python3-venv` first only if your Debian Python does not provide `venv`:
+
+```bash
+bash ./tools/build_portable_linux.sh
+```
+
+Extract `dist/KiCad-to-ExpressPCB-linux-x86_64.tar.gz` and run
+`KiCad-to-ExpressPCB-linux-x86_64/KiCad-to-ExpressPCB-linux-x86_64`.
+The GUI opens output folders with `xdg-open`. ExpressPCB Plus is Windows-only,
+so Linux users copy the generated `.rrb` to a Windows machine for inspection.
 
 Installed entry point:
 
@@ -140,6 +179,7 @@ kicad-expresspcb validate input.kicad_pcb
 kicad-expresspcb dump-ir input.kicad_pcb --output output\board.json
 kicad-expresspcb convert input.kicad_pcb --output-dir output
 kicad-expresspcb convert-pcb input.kicad_pcb --output output\board.rrb
+kicad-expresspcb convert-pcb input.kicad_pcb --include-fab-text
 kicad-expresspcb probe-format --inventory expresspcb_plus\jagcart.rrb
 kicad-expresspcb inspect-rrb expresspcb_plus\jagcart.rrb
 kicad-expresspcb inspect-rrb-links expresspcb_plus\jagcart.rrb
@@ -176,6 +216,10 @@ Default conversion writes the safer fallback artifact set:
 
 Fallback output is deterministic and report-driven. Unsupported or lossy features should appear in diagnostics.
 
+## Regression Coverage
+
+The native-writer regression suite uses the real ECC83 and StickHub boards to verify deterministic `.rrb` bytes and the supported object families: board outline, pads, vias, tracks, copper fills, silkscreen/text, and custom-pad anchors plus polygons. It complements, but does not replace, opening generated files in ExpressPCB Plus for visual inspection.
+
 ## Experimental `.rrb` Writer
 
 The ExpressPCB Plus writer currently handles a verified subset:
@@ -185,14 +229,19 @@ The ExpressPCB Plus writer currently handles a verified subset:
 * Segment tracks as `Point` + `Trace`.
 * Arc tracks as approximated `Point` + `Trace` chains.
 * Circles and arcs as approximated line chains where supported.
-* Silkscreen polygons and rectangles as stroked `Line` outlines.
+* Silkscreen polygons and rectangles, including filled artwork, as native solid shapes or stroked `Line` outlines.
 * Non-mirrored text on verified layers.
 
 Conservative current behavior:
 
 * Paste-only pads are omitted.
-* Custom copper pads are approximated by bounding size.
-* Documentation, Fab, drawing, comment, and mask-layer text/graphics are omitted.
+* Custom copper pads composed solely of filled KiCad polygon, circle, and rectangle primitives, plus positive-width line and arc primitives, are preserved using native copper polygons and lines. Other custom-pad primitive families are approximated by bounding size and reported.
+* KiCad plated slots have no verified ExpressPCB Plus native equivalent. The converter retains the copper pad but reduces the drill to its slot width as a round hole, reports `KXP737_SLOT_DRILL_APPROXIMATED`, and rejects the conversion in strict mode. Review or redesign slot-dependent footprints before manufacturing.
+* Non-plated mounting holes and slots are omitted rather than being incorrectly emitted as plated copper pads.
+* Plated slots are emitted as round drills of the slot's minor dimension and flagged as lossy; strict mode rejects them.
+* ExpressPCB's published manufacturing matrix lists internal slots and cutouts as unsupported, so slot geometry is not a viable native target for manufacturing output.
+* Fab-layer labels are omitted by default to avoid clutter; pass `--include-fab-text` or enable the GUI option to include them.
+* Documentation, drawing, comment, and mask-layer text/graphics are omitted.
 * Mirrored text is omitted because its ExpressPCB Plus encoding is not verified.
 * KiCad copper zones use the default safe fill mode: preserve KiCad's already-filled copper geometry as explicit ExpressPCB copper shapes instead of re-creating them as live ExpressPCB auto-pours.
 

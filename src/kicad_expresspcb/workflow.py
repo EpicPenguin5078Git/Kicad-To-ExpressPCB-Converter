@@ -180,6 +180,7 @@ def convert_project_to_bundle(
     output_dir: str | None = None,
     strict: bool = False,
     target_version: str | None = None,
+    include_fabrication_text: bool = False,
     log: LogCallback | None = None,
 ) -> ProjectConversionResult:
     lines: list[str] = []
@@ -218,6 +219,7 @@ def convert_project_to_bundle(
             allow_lossy=False,
             experimental_native_output=True,
             target_version=target_version,
+            include_fabrication_text=include_fabrication_text,
         ),
     )
 

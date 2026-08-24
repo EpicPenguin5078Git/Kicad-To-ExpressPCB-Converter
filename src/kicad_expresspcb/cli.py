@@ -47,6 +47,7 @@ def build_parser() -> argparse.ArgumentParser:
     convert_parser.add_argument("--allow-lossy", action="store_true")
     convert_parser.add_argument("--experimental-native-output", action="store_true")
     convert_parser.add_argument("--target-version", default=None)
+    convert_parser.add_argument("--include-fab-text", action="store_true")
 
     convert_pcb_parser = subparsers.add_parser("convert-pcb")
     convert_pcb_parser.add_argument("input")
@@ -54,6 +55,7 @@ def build_parser() -> argparse.ArgumentParser:
     convert_pcb_parser.add_argument("--output-dir", default=None)
     convert_pcb_parser.add_argument("--strict", action="store_true")
     convert_pcb_parser.add_argument("--target-version", default=None)
+    convert_pcb_parser.add_argument("--include-fab-text", action="store_true")
 
     probe_parser = subparsers.add_parser("probe-format")
     probe_parser.add_argument("files", nargs="*")
@@ -181,6 +183,7 @@ def main(argv: list[str] | None = None) -> int:
             output_dir=args.output_dir,
             strict=args.strict,
             target_version=args.target_version,
+            include_fabrication_text=args.include_fab_text,
         )
         print(
             json.dumps(
@@ -275,6 +278,7 @@ def resolve_conversion_mode(args, board):
         allow_lossy=args.allow_lossy,
         experimental_native_output=args.experimental_native_output,
         target_version=args.target_version,
+        include_fabrication_text=args.include_fab_text,
     )
     return args.target, output_path, output_dir, writer_options
 

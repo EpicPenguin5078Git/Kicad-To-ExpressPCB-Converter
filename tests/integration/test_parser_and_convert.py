@@ -2,7 +2,9 @@ import json
 from pathlib import Path
 
 from kicad_expresspcb.cli import main
+from kicad_expresspcb.expresspcb.base import WriterOptions
 from kicad_expresspcb.expresspcb.plus_format import read_rrb
+from kicad_expresspcb.expresspcb.plus_writer import ExpressPCBPlusWriter
 from kicad_expresspcb.kicad.parser import parse_kicad_pcb
 from kicad_expresspcb.workflow import convert_project_to_bundle, resolve_project_input
 
@@ -15,6 +17,8 @@ CORPUS_ROOT = PROJECT_ROOT / "tests" / "fixtures" / "kicad_corpus"
 CORPUS_DENSE = CORPUS_ROOT / "02_stickhub_smd_dense.kicad_pcb"
 CORPUS_MICROWAVE = CORPUS_ROOT / "03_microwave_complex_geometry.kicad_pcb"
 CORPUS_DOWNLOADED_ANAVI8 = CORPUS_ROOT / "downloaded_online" / "anavi-macro-pad-8.kicad_pcb"
+CORPUS_DOWNLOADED_USDX = CORPUS_ROOT / "downloaded_online" / "uSDX-x.kicad_pcb"
+CORPUS_DOWNLOADED_USBLOAD3 = CORPUS_ROOT / "downloaded_online" / "USBload3.kicad_pcb"
 
 
 def _pad_center_inside_rect(pad, rect) -> bool:
@@ -42,6 +46,26 @@ def test_parse_downloaded_board_with_utf8_bom():
     assert board.version == "20211014"
     assert len(board.footprints) > 0
     assert len(board.layers) >= 10
+
+
+def test_parse_legacy_kicad_footprint_arcs_as_start_mid_end_geometry():
+    board = parse_kicad_pcb(CORPUS_DOWNLOADED_USDX)
+    legacy_arcs = [
+        graphic
+        for footprint in board.footprints
+        for graphic in footprint.graphics
+        if graphic.kind == "fp_arc" and graphic.layer == "F.SilkS"
+    ]
+
+    assert len(legacy_arcs) >= 4
+    assert all(len(graphic.points) == 3 for graphic in legacy_arcs)
+
+
+def test_parse_downloaded_board_with_filled_circle_custom_pads():
+    board = parse_kicad_pcb(CORPUS_DOWNLOADED_USBLOAD3)
+    custom_pads = [pad for footprint in board.footprints for pad in footprint.pads if pad.shape == "custom"]
+
+    assert len(custom_pads) == 10
 
 
 def test_dump_ir_and_convert(tmp_path: Path):
@@ -153,9 +177,12 @@ def test_native_plus_writer_generates_nonempty_rrb_for_complex_board(tmp_path: P
     rrb_path = output_dir / "ecc83-pp_v2.rrb"
     parsed = read_rrb(rrb_path)
     report = json.loads((output_dir / "conversion_report.json").read_text(encoding="utf-8"))
+    diagnostics = [item["code"] for item in report["diagnostics"]]
     assert parsed.gzip_offset == 24
     assert len(parsed.objects) > 0
-    assert sum(1 for obj in parsed.objects if obj.object_type == "Text") >= 25
+    visible_texts = [obj for obj in parsed.objects if obj.object_type == "Text"]
+    assert len(visible_texts) >= 10
+    assert all(obj.layer in {"TopSilkscreen", "BottomSilkscreen"} for obj in visible_texts)
     assert report["writer_manifest"]["target"] == "expresspcb-plus"
     assert report["writer_manifest"]["roundtrip_row_count"] == len(parsed.objects)
     assert report["writer_manifest"]["zone_analysis"]
@@ -216,11 +243,37 @@ def test_native_plus_writer_generalizes_over_dense_fixture_corpus_board(tmp_path
     ) == 0
     report = json.loads((output_dir / "conversion_report.json").read_text(encoding="utf-8"))
     diagnostics = [item["code"] for item in report["diagnostics"]]
+    parsed = read_rrb(output_dir / "02_stickhub_smd_dense.rrb")
     assert report["writer_manifest"]["roundtrip_row_count"] > 1000
     assert "KXP714_TRACK_NOT_NATIVE" not in diagnostics
-    assert "KXP719_PAD_SHAPE_APPROXIMATED" in diagnostics
+    assert diagnostics.count("KXP738_CUSTOM_PAD_POLYGONS_PRESERVED") == 2
+    assert "KXP719_PAD_SHAPE_APPROXIMATED" not in diagnostics
     assert "KXP718_PAD_OMITTED_NON_COPPER" in diagnostics
     assert "KXP721_GRAPHIC_OMITTED_NONFAB_LAYER" in diagnostics
+    assert sum(1 for item in parsed.objects if item.object_type == "Pad" and item.style == "Via") > 0
+    assert sum(1 for item in parsed.objects if item.object_type == "Polygon" and item.layer == "BottomCopper") >= 11
+
+
+def test_native_plus_writer_preserves_downloaded_filled_circle_custom_pads(tmp_path: Path):
+    output_dir = tmp_path / "native-circle-custom-pads"
+    assert main(
+        [
+            "convert",
+            str(CORPUS_DOWNLOADED_USBLOAD3),
+            "--target",
+            "expresspcb-plus",
+            "--output-dir",
+            str(output_dir),
+            "--experimental-native-output",
+        ]
+    ) == 0
+    report = json.loads((output_dir / "conversion_report.json").read_text(encoding="utf-8"))
+    diagnostics = [item["code"] for item in report["diagnostics"]]
+    parsed = read_rrb(output_dir / "USBload3.rrb")
+
+    assert diagnostics.count("KXP738_CUSTOM_PAD_POLYGONS_PRESERVED") == 10
+    assert "KXP719_PAD_SHAPE_APPROXIMATED" not in diagnostics
+    assert sum(1 for item in parsed.objects if item.object_type == "Polygon" and item.layer == "BottomCopper") >= 30
 
 
 def test_native_plus_writer_handles_sparse_geometry_fixture_board(tmp_path: Path):
@@ -240,3 +293,23 @@ def test_native_plus_writer_handles_sparse_geometry_fixture_board(tmp_path: Path
     diagnostics = [item["code"] for item in report["diagnostics"]]
     assert report["writer_manifest"]["roundtrip_row_count"] > 0
     assert "KXP721_GRAPHIC_OMITTED_NONFAB_LAYER" in diagnostics
+
+
+def test_native_plus_writer_is_deterministic_and_preserves_ecc83_feature_families(tmp_path: Path):
+    board = parse_kicad_pcb(REAL_COMPLEX)
+    writer = ExpressPCBPlusWriter()
+    options = WriterOptions(experimental_native_output=True)
+    first = tmp_path / "ecc83-first.rrb"
+    second = tmp_path / "ecc83-second.rrb"
+
+    writer.write(board, first, options)
+    writer.write(board, second, options)
+
+    assert first.read_bytes() == second.read_bytes()
+    parsed = read_rrb(first)
+    assert any(item.object_type == "Polygon" and item.style == "Outline" and item.layer == "BoardEdge" for item in parsed.objects)
+    assert any(item.object_type == "Pad" for item in parsed.objects)
+    assert any(item.object_type == "Trace" for item in parsed.objects)
+    assert any(item.object_type == "Point" for item in parsed.objects)
+    assert any(item.object_type == "Text" and item.layer == "TopSilkscreen" for item in parsed.objects)
+    assert any(item.object_type == "Polygon" and item.layer == "BottomCopper" for item in parsed.objects)

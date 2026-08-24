@@ -206,6 +206,17 @@ tempCodeRunnerFile.py
 # Ruff stuff:
 .ruff_cache/
 
+# Portable Windows build artifacts
+build/
+dist/
+*.spec
+
+# Locally generated converter validation bundles and editor history
+portable_smoke_output/
+validation_custom_pads/
+validation_unusual_pads/
+**/.history/
+
 # PyPI configuration file
 .pypirc
 

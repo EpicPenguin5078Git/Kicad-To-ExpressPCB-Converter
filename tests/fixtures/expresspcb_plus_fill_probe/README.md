@@ -21,6 +21,8 @@ Current files:
 * `fill_pad_probe_10_bottom_rectangle_square_all_layers_top_square.rrb`
 * `fill_pad_probe_11_ecc83_c1_gnd_round_actual_fill.rrb`
 * `fill_pad_probe_12_ecc83_p1_gnd_square_actual_fill.rrb`
+* `silkscreen_fill_probe_01_rectangle.rrb`
+* `silkscreen_fill_probe_02_triangle.rrb`
 
 Current verified observations:
 
@@ -41,6 +43,12 @@ Current pad-in-pour hypothesis batch:
 * probes `11` and `12` are exact `ecc83-pp_v2` source-derived contact probes: they use the real emitted bottom `GND` fill polygon plus one translated real pad case each
 * probe `11` targets `C1.2` (`Style=""`, circular all-layer through-hole)
 * probe `12` targets `P1.1` (`Style=SquareWithHole`, square all-layer through-hole)
+
+Silkscreen fill probes:
+
+* `silkscreen_fill_probe_01_rectangle.rrb` tests a plain `Rectangle` on `TopSilkscreen`.
+* `silkscreen_fill_probe_02_triangle.rrb` tests a plain `Polygon` on `TopSilkscreen`.
+* These files must be visually checked before arbitrary filled KiCad silkscreen polygons are emitted by the converter.
 
 Generation command:
 

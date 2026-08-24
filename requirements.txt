@@ -1,0 +1,5 @@
+# Runtime dependencies for the source application.
+#
+# This project currently uses only the Python standard library, including
+# tkinter for its desktop GUI. The portable Windows build bundles Python, so
+# end users do not need to install any packages.

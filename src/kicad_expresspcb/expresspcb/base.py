@@ -14,6 +14,7 @@ class WriterOptions:
     allow_lossy: bool = False
     experimental_native_output: bool = False
     target_version: str | None = None
+    include_fabrication_text: bool = False
 
 
 @dataclass(slots=True)

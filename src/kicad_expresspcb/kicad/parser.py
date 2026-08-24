@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from pathlib import Path
 from typing import Iterable
 
@@ -205,6 +206,12 @@ def parse_graphic(node: SExpr, board: Board, local_to: str | None = None) -> Gra
         for child in children(pts):
             if head(child) == "xy":
                 points.append(point_from_mm(float(atom(child, 1)), float(atom(child, 2))))
+    # KiCad 5 stored arcs as center + start + sweep angle.  KiCad 6+ stores
+    # start + midpoint + end, which is the representation used by the IR.
+    if label in {"gr_arc", "fp_arc"} and len(points) == 2:
+        angle = find_scalar(node, "angle")
+        if angle is not None:
+            points = legacy_arc_points(points[0], points[1], float(angle))
     width = find_stroke_width(node)
     text = atom(node, 1) if label == "gr_text" else None
     return GraphicPrimitive(
@@ -217,6 +224,23 @@ def parse_graphic(node: SExpr, board: Board, local_to: str | None = None) -> Gra
         source=source_context(label, node, board.source_path),
         notes=[f"local_to={local_to}"] if local_to else [],
     )
+
+
+def legacy_arc_points(center, start, sweep_deg: float):
+    """Convert KiCad 5 center/start/angle arcs to start/mid/end points."""
+    radians = math.radians(sweep_deg)
+    dx = start.x_nm - center.x_nm
+    dy = start.y_nm - center.y_nm
+
+    def rotate(angle: float):
+        cos_angle = math.cos(angle)
+        sin_angle = math.sin(angle)
+        return point_from_mm(
+            (center.x_nm + dx * cos_angle - dy * sin_angle) / 1_000_000,
+            (center.y_nm + dx * sin_angle + dy * cos_angle) / 1_000_000,
+        )
+
+    return [start, rotate(radians / 2), rotate(radians)]
 
 
 def parse_zone(node: SExpr, board: Board) -> Zone:

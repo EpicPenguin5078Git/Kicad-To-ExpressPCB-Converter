@@ -54,10 +54,10 @@ def main() -> None:
     for probe in EXACT_PROBES:
         footprint = next(item for item in board.footprints if item.reference == probe.footprint_ref)
         pad = next(item for item in footprint.pads if item.number == probe.pad_number)
-        pad_object = pad_to_rrb(pad, footprint, 3).object
-        if pad_object is None:
+        pad_objects = pad_to_rrb(pad, footprint, 3).objects
+        if len(pad_objects) != 1:
             raise ValueError(f"Could not derive native pad for {probe.footprint_ref}.{probe.pad_number}")
-        objects = translate_probe_objects(fill_object, pad_object, probe.label)
+        objects = translate_probe_objects(fill_object, pad_objects[0], probe.label)
         rows = [row_from_object(obj) for obj in objects]
         text = serialize_rrb_text(settings_for_minimal_rrb(), rows)
         target = OUTPUT_ROOT / probe.filename

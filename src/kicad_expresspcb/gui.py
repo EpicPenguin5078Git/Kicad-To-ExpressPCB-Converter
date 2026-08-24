@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import queue
 import sys
 import threading
@@ -8,21 +7,30 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
+from kicad_expresspcb import __version__
 from kicad_expresspcb.workflow import ProjectConversionResult, convert_project_to_bundle, diagnostic_summary
+from kicad_expresspcb.windows_runtime import (
+    find_expresspcb_plus,
+    is_windows,
+    open_directory,
+    open_path_in_expresspcb,
+)
 
 
 class ConverterApp:
     def __init__(self, root: tk.Tk, initial_input: str = "") -> None:
         self.root = root
-        self.root.title("KiCad to ExpressPCB")
+        self.root.title(f"KiCad to ExpressPCB {__version__}")
         self.root.geometry("900x620")
         self.root.minsize(760, 520)
 
         self.input_var = tk.StringVar(value=initial_input)
         self.output_var = tk.StringVar()
+        self.include_fab_text_var = tk.BooleanVar(value=False)
         self.status_var = tk.StringVar(value="Ready")
         self.summary_var = tk.StringVar(value="Diagnostics: 0 errors, 0 warnings, 0 info")
         self.last_output_dir: Path | None = None
+        self.last_board_output: Path | None = None
         self._queue: queue.Queue[tuple[str, object]] = queue.Queue()
         self._worker: threading.Thread | None = None
 
@@ -48,15 +56,33 @@ class ConverterApp:
         output_entry.grid(row=3, column=0, columnspan=3, sticky="ew", padx=(0, 6))
         ttk.Button(frame, text="Choose Folder...", command=self._browse_output).grid(row=3, column=3)
 
+        ttk.Checkbutton(
+            frame,
+            text="Include KiCad Fab-layer labels (advanced)",
+            variable=self.include_fab_text_var,
+        ).grid(row=4, column=0, columnspan=4, sticky="w", pady=(10, 0))
+        ttk.Label(
+            frame,
+            text="Native .rrb output is experimental. Inspect the generated board before manufacture.",
+            foreground="#8a4b00",
+        ).grid(row=5, column=0, columnspan=4, sticky="w", pady=(6, 0))
+
         actions = ttk.Frame(frame)
-        actions.grid(row=4, column=0, columnspan=4, sticky="ew", pady=(12, 0))
-        actions.columnconfigure(3, weight=1)
+        actions.grid(row=6, column=0, columnspan=4, sticky="ew", pady=(12, 0))
+        actions.columnconfigure(4, weight=1)
 
         self.convert_button = ttk.Button(actions, text="Convert", command=self._start_convert)
         self.convert_button.grid(row=0, column=0, padx=(0, 8))
         self.open_button = ttk.Button(actions, text="Open Output Folder", command=self._open_output, state="disabled")
         self.open_button.grid(row=0, column=1, padx=(0, 8))
-        ttk.Label(actions, textvariable=self.status_var).grid(row=0, column=3, sticky="e")
+        self.open_expresspcb_button = ttk.Button(
+            actions,
+            text="Open in ExpressPCB Plus" if is_windows() else "ExpressPCB Plus (Windows only)",
+            command=self._open_in_expresspcb,
+            state="disabled",
+        )
+        self.open_expresspcb_button.grid(row=0, column=2, padx=(0, 8))
+        ttk.Label(actions, textvariable=self.status_var).grid(row=0, column=4, sticky="e")
 
         notebook = ttk.Notebook(self.root)
         notebook.grid(row=1, column=0, sticky="nsew", padx=12, pady=(0, 12))
@@ -121,13 +147,16 @@ class ConverterApp:
         self.status_var.set("Converting...")
         self.convert_button.configure(state="disabled")
         self.open_button.configure(state="disabled")
+        self.open_expresspcb_button.configure(state="disabled")
         self.last_output_dir = None
+        self.last_board_output = None
 
         def worker() -> None:
             try:
                 result = convert_project_to_bundle(
                     input_value,
                     output_dir=output_value,
+                    include_fabrication_text=self.include_fab_text_var.get(),
                     log=lambda message: self._queue.put(("log", message)),
                 )
                 self._queue.put(("done", result))
@@ -160,9 +189,11 @@ class ConverterApp:
         for item in result.diagnostics:
             self.diag_list.insert(tk.END, f"{item.code} [{item.severity.value}] {item.message}")
         self.last_output_dir = result.bundle.bundle_dir
+        self.last_board_output = result.bundle.board_output_path
         self.status_var.set(f"Done: {result.bundle.board_output_path.name}")
         self.convert_button.configure(state="normal")
         self.open_button.configure(state="normal")
+        self.open_expresspcb_button.configure(state="normal" if find_expresspcb_plus() is not None else "disabled")
         self._append_log(f"Finished. Output bundle: {result.bundle.bundle_dir}")
         if summary["error"] > 0:
             messagebox.showwarning(
@@ -174,6 +205,7 @@ class ConverterApp:
         self.status_var.set("Failed")
         self.convert_button.configure(state="normal")
         self.open_button.configure(state="disabled")
+        self.open_expresspcb_button.configure(state="disabled")
         self.summary_var.set("Diagnostics: conversion failed")
         self._append_log(f"ERROR: {message}")
         messagebox.showerror("Conversion failed", message)
@@ -181,7 +213,18 @@ class ConverterApp:
     def _open_output(self) -> None:
         if self.last_output_dir is None:
             return
-        os.startfile(self.last_output_dir)  # type: ignore[attr-defined]
+        try:
+            open_directory(self.last_output_dir)
+        except FileNotFoundError as exc:
+            messagebox.showinfo("Open output folder", str(exc))
+
+    def _open_in_expresspcb(self) -> None:
+        if self.last_board_output is None:
+            return
+        try:
+            open_path_in_expresspcb(self.last_board_output)
+        except FileNotFoundError as exc:
+            messagebox.showinfo("ExpressPCB Plus not found", str(exc))
 
     def _append_log(self, message: str) -> None:
         self.log_text.configure(state="normal")
